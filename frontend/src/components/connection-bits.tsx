@@ -58,7 +58,7 @@ export const SCOPE_LABELS: Record<string, string> = {
   instagram_business_manage_comments: "Ler e responder comentários",
   instagram_business_manage_messages: "Ler e responder mensagens (Direct)",
   instagram_basic: "Identidade, perfil e mídia da conta",
-  instagram_content_publishing: "Publicar Stories no horário programado",
+  instagram_content_publish: "Publicar Stories no horário programado",
   instagram_manage_insights: "Consultar alcance e visualizações dos Stories",
   instagram_manage_comments: "Ler e responder comentários",
   instagram_manage_messages: "Ler e responder mensagens (Direct)",
