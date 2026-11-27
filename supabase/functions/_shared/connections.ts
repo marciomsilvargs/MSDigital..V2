@@ -3,7 +3,7 @@ import { decryptToken, encryptToken } from "./crypto.ts";
 import { FB_SCOPES, graphBase, graphRequest, IG_SCOPES, subscribeWebhooks } from "./meta.ts";
 
 const FEATURE_BY_SCOPE: Record<string, string> = {
-  instagram_business_content_publish: "publish",
+  instagram_business_content_publishing: "publish",
   instagram_business_manage_comments: "comments",
   instagram_business_manage_messages: "messages",
   instagram_content_publish: "publish",
