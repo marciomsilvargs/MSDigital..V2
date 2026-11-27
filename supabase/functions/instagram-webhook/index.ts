@@ -100,6 +100,29 @@ Deno.serve(async (req) => {
         }
       }
       for (const change of entry.changes || []) {
+        // Instagram webhooks deliver Direct messages as a `messages` change
+        // (sender/recipient/message live under `change.value`), while older
+        // Messenger-style payloads use `entry.messaging`. Support both shapes.
+        if (change.field === "messages") {
+          const value = change.value || {};
+          const text = String(value.message?.text || value.text || "").trim();
+          const sender = String(value.sender?.id || value.sender || "");
+          const messageId = String(value.message?.mid || value.mid || "");
+          const isEcho = Boolean(value.message?.is_echo || value.is_echo || value.is_self);
+          if (!text || !sender || sender === String(account.ig_user_id) || isEcho) continue;
+          const saved = await saveInboundMessage(admin, companyId, String(entry.id), sender, text, messageId);
+          if (saved) {
+            await runAutomations(admin, companyId, "message_received", text, {
+              conversationId: saved.conversationId, socialUserId: sender,
+              publicName: String(value.sender?.username || value.sender?.name || ""),
+            }, "real");
+            try {
+              await runAiAssistant(admin, companyId, "message", text, saved.conversationId, sender,
+                String(value.sender?.username || value.sender?.name || ""));
+            } catch (error) { console.error("AI assistant message reply failed", error); }
+          }
+          continue;
+        }
         if (change.field !== "comments" && !(change.field === "feed" && change.value?.item === "comment")) continue;
         const value = change.value || {};
         const platformId = String(value.id || value.comment_id || "");
@@ -130,4 +153,5 @@ Deno.serve(async (req) => {
     return json({ detail: "Falha processando o webhook." }, 500);
   }
 });
+
 
