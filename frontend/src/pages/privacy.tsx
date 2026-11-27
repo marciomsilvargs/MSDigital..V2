@@ -1,4 +1,4 @@
-// Public privacy policy page for Meta app review.\nconst sections = [
+const sections = [
   {
     title: "1. Dados que tratamos",
     body: "O MS Studio Digital trata os dados necessários para autenticar sua conta, identificar a empresa selecionada e executar as funções solicitadas, como agendamento de Stories, leitura de métricas, gerenciamento de comentários e atendimento do Direct.",
