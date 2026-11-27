@@ -12,7 +12,9 @@ Deno.serve(async (req) => {
     const { admin } = await requireMember(req, companyId);
     authorizedCompanyId = companyId;
     const conn = await realConnection(admin, companyId);
-    const profile = await graphRequest(`${graphBase(conn.login_flow)}/${encodeURIComponent(conn.ig_user_id)}?fields=id,username,name,account_type,profile_picture_url`, conn.token);
+    // Instagram Graph API no longer exposes account_type on this endpoint.
+    // Requesting it causes verification to fail with Graph API error #100.
+    const profile = await graphRequest(`${graphBase(conn.login_flow)}/${encodeURIComponent(conn.ig_user_id)}?fields=id,username,name,profile_picture_url`, conn.token);
     const requiredScopes = conn.login_flow === "facebook_login" ? FB_SCOPES : IG_SCOPES;
     const missingScopes = requiredScopes.filter((scope) => !(conn.granted_scopes || []).includes(scope));
     // The app-level webhook destination is configured in Meta. This call enrolls

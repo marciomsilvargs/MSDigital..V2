@@ -45,7 +45,7 @@ export async function exchangeInstagramCode(code: string, redirectUri: string) {
   if (!shortResponse.ok) throw new Error(`Meta não aceitou o código OAuth (${shortResponse.status}).`);
   const longToken = await graphRequest("https://graph.instagram.com/access_token?" + new URLSearchParams({ grant_type: "ig_exchange_token", client_secret: clientSecret, access_token: short.access_token }), short.access_token);
   const version = apiVersion("instagram_login");
-  const profile = await graphRequest(`https://graph.instagram.com/${version}/me?` + new URLSearchParams({ fields: "user_id,id,username,name,account_type,profile_picture_url" }), longToken.access_token);
+  const profile = await graphRequest(`https://graph.instagram.com/${version}/me?` + new URLSearchParams({ fields: "user_id,id,username,name,profile_picture_url" }), longToken.access_token);
   return { token: longToken.access_token as string, expiresIn: Number(longToken.expires_in || 5_184_000), scopes: (short.permissions || IG_SCOPES) as string[], profile };
 }
 
