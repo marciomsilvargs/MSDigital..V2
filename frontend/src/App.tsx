@@ -12,6 +12,7 @@ import Comments from "@/pages/comments";
 import Automations from "@/pages/automations";
 import Reports from "@/pages/reports";
 import Assistant from "@/pages/assistant";
+import Privacy from "@/pages/privacy";
 
 // One <Route> per page in src/pages; BrowserRouter already wraps this in main.tsx.
 export default function App() {
@@ -21,6 +22,8 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Login />} />
       <Route path="/login" element={<Navigate to="/" replace />} />
+      <Route path="/privacy" element={<Privacy />} />
+      <Route path="/politica-de-privacidade" element={<Privacy />} />
       <Route
         element={
           <RequireAuth>
