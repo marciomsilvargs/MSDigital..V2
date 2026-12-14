@@ -48,6 +48,7 @@ export interface Connection {
   webhooks: Record<string, boolean>;
   token_expires_at: string | null;
   last_synced_at: string | null;
+  last_webhook_at?: string | null;
   last_error: string | null;
   error_hint: string | null;
   updated_at: string;
