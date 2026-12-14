@@ -29,15 +29,17 @@ jobs:
         with:
           version: latest
       # Idempotent schema changes that the functions depend on (safe to re-run).
-      - name: Apply webhook heartbeat column
+      # Only migrations from 2026-12 onward: earlier ones were applied by hand.
+      - name: Apply idempotent migrations
         run: |
-          python3 - <<'PY' > /tmp/body.json
-          import json
-          print(json.dumps({"query": open("supabase/migrations/202612140001_webhook_heartbeat.sql").read()}))
-          PY
-          curl -sS --fail-with-body -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
-            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
-            --data @/tmp/body.json
+          for file in $(ls supabase/migrations/202612*.sql | sort); do
+            echo "Aplicando $file"
+            python3 -c "import json,sys;print(json.dumps({'query':open(sys.argv[1]).read()}))" "$file" > /tmp/body.json
+            curl -sS --fail-with-body -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+              --data @/tmp/body.json
+            echo
+          done
       # Lists secret NAMES only (never values) and warns when the AI key is missing.
       - name: Check required secrets
         run: |
