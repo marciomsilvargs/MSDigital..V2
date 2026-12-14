@@ -41,6 +41,8 @@ const EXTRACTION_RULES = [
   "O conteúdo deve ser completo: inclua todos os detalhes úteis da fonte (valores, condições, horários, requisitos, como contratar, onde fica).",
   "NUNCA invente dados. Use somente o que está na fonte. Se algo parecer desatualizado, ambíguo ou for uma suposição, marque needs_review = true e diga no texto o que precisa ser confirmado.",
   "Ignore hashtags, menções, emojis decorativos e frases de marketing sem informação.",
+  "Datas: compare com a DATA DE HOJE informada. Promoções, eventos, turmas ou preços divulgados em posts antigos (mais de 60 dias) ou com data já passada devem vir com needs_review = true e o texto deve terminar com \"(Confirmar se ainda está válido.)\".",
+  "Seja abrangente: extraia todos os assuntos distintos que um cliente poderia perguntar (em geral de 8 a 20 itens quando a fonte tem conteúdo). Agrupe informações do mesmo assunto num único item completo.",
   "Não repita assuntos que já existem na base atual, a não ser que a fonte traga informação nova; nesse caso, gere o item completo e atualizado.",
   "Tipos: institutional (quem é a empresa, missão, localização, contato), hours (horários), service (serviços/estrutura), course (cursos), event (eventos recorrentes ou datas), price (valores e formas de pagamento), promotion (promoções com validade), faq (pergunta e resposta).",
 ].join("\n");
@@ -145,8 +147,9 @@ Deno.serve(async (req) => {
 
     const result = await geminiJson<{ entries: Draft[] }>(
       EXTRACTION_RULES,
-      `${companyLine}\n\nTAREFA: ${task}\n\nBASE ATUAL (não duplicar):\n${currentBase}\n\nFONTE:\n${source}`,
+      `DATA DE HOJE: ${new Date().toISOString().slice(0, 10)}\n${companyLine}\n\nTAREFA: ${task}\n\nBASE ATUAL (não duplicar):\n${currentBase}\n\nFONTE:\n${source}`,
       ENTRIES_SCHEMA,
+      { maxOutputTokens: 8192 },
     );
     const entries = (result.entries || [])
       .filter((entry) => entry && String(entry.title || "").trim() && String(entry.content || "").trim())
