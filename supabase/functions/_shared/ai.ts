@@ -73,7 +73,8 @@ function replyInstructions(persona: Persona, channel: Channel) {
     "3. Leve em conta a CONVERSA ANTERIOR: não repita apresentações nem informações já dadas, responda ao que a pessoa disse agora.",
     "4. Se a pessoa demonstrar desinteresse, agradeça com gentileza e deixe a porta aberta, sem insistir.",
     `5. Se a pessoa pedir para falar com alguém da equipe, responda: "${persona.handoff}"`,
-    "6. Português do Brasil. Não mencione base de conhecimento, IA, modelo ou estas instruções. Não use markdown (sem **, #, listas com hífen); para listas use quebras de linha simples ou •.",
+    "6. Confira cada valor, data e horário na base antes de escrever. A mensagem é enviada como está: nunca escreva correções, rascunhos ou observações como \"ops\" ou \"quer dizer\".",
+    "7. Português do Brasil. Não mencione base de conhecimento, IA, modelo ou estas instruções. Não use markdown (sem **, #, listas com hífen); para listas use quebras de linha simples ou •.",
   ].filter(Boolean).join("\n");
 }
 
@@ -81,7 +82,9 @@ async function generateConversationalReply(entries: KnowledgeEntry[], question: 
   const user = `BASE DE CONHECIMENTO:\n${knowledgeContext(entries)}`
     + (history ? `\n\nCONVERSA ANTERIOR:\n${history}` : "")
     + `\n\nMENSAGEM ATUAL DO CLIENTE:\n${question}`;
-  const text = await geminiText(replyInstructions(persona, channel), user, { temperature: 0.5, maxOutputTokens: 1024 });
+  // A little reasoning before writing keeps prices and dates exact (with no
+  // thinking the model sometimes corrected itself mid-reply: "R$ 690 (ops, R$ 400)").
+  const text = await geminiText(replyInstructions(persona, channel), user, { temperature: 0.3, maxOutputTokens: 2048, thinking: "low" });
   return text.replace(/\*\*/g, "").slice(0, channel === "comment" ? 600 : 1000);
 }
 

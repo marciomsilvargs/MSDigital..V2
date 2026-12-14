@@ -3,7 +3,7 @@
 
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 
-type GenerationOptions = { temperature?: number; maxOutputTokens?: number; json?: boolean; schema?: Record<string, unknown> };
+type GenerationOptions = { temperature?: number; maxOutputTokens?: number; json?: boolean; schema?: Record<string, unknown>; thinking?: "minimal" | "low" | "medium" };
 
 async function callGemini(system: string, user: string, options: GenerationOptions = {}): Promise<string> {
   const apiKey = Deno.env.get("GEMINI_API_KEY") || "";
@@ -27,7 +27,7 @@ async function callGemini(system: string, user: string, options: GenerationOptio
   });
   // Keep "thinking" minimal so the answer fits the budget and arrives fast.
   // Models name this setting differently: retry without it if rejected.
-  let response = await request({ ...base, thinkingConfig: { thinkingLevel: "minimal" } });
+  let response = await request({ ...base, thinkingConfig: { thinkingLevel: options.thinking ?? "minimal" } });
   if (response.status === 400) response = await request(base);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data?.error?.message || `Gemini retornou HTTP ${response.status}.`);
