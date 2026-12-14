@@ -86,8 +86,8 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </Link>
       <NavLinks onNavigate={onNavigate} />
       <div className="mt-auto px-6 py-5 text-[11px] leading-relaxed text-[#94A3B8]">
-        <p className="font-semibold text-[#94A3B8]">MS Studio Digital V2</p>
-        <p>Instagram API com Instagram Login</p>
+        <p className="font-semibold text-[#94A3B8]">MS Studio Digital</p>
+        <p>Versão 2 · API oficial da Meta</p>
       </div>
     </div>
   );
