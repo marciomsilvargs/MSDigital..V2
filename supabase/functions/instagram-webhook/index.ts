@@ -20,6 +20,48 @@ async function verifySignature(raw: Uint8Array, header: string | null) {
   return false;
 }
 
+
+type Admin = ReturnType<typeof clients>["admin"];
+
+// Records every AI attempt in automation_runs so the dashboard's "Atividade
+// recente" shows replies and, above all, failures (missing key, expired
+// window, Meta errors) instead of failing silently in the function logs.
+async function logAiRun(admin: Admin, companyId: string, trigger: string, text: string, result: string, detail: string) {
+  const { error } = await admin.from("automation_runs").insert({
+    company_id: companyId, automation_id: null, automation_name: "Assistente IA", trigger,
+    matched_text: text.slice(0, 200), source: "real", result, detail: detail.slice(0, 500),
+  });
+  if (error) console.error("Could not log AI run", error);
+}
+
+// Automations and the AI assistant both react to the same event. When an
+// automation already answered, the AI must stay quiet or the customer gets
+// two replies to one message.
+async function alreadyAnswered(admin: Admin, companyId: string, channel: "message" | "comment", id: string, since?: string) {
+  if (channel === "comment") {
+    const { data } = await admin.from("comments").select("status,reply_text").eq("id", id).eq("company_id", companyId).maybeSingle();
+    return Boolean(data?.reply_text) || data?.status === "replied";
+  }
+  let query = admin.from("messages").select("id").eq("company_id", companyId).eq("conversation_id", id).eq("direction", "out");
+  if (since) query = query.gte("created_at", since);
+  const { data } = await query.limit(1);
+  return Boolean(data?.length);
+}
+
+async function replyWithAi(admin: Admin, companyId: string, channel: "message" | "comment", text: string, id: string, sender: string, name: string, since?: string) {
+  const trigger = channel === "message" ? "message_received" : "comment_received";
+  try {
+    if (await alreadyAnswered(admin, companyId, channel, id, since)) return;
+    const outcome: Record<string, any> = await runAiAssistant(admin, companyId, channel, text, id, sender, name);
+    if (outcome?.sent) await logAiRun(admin, companyId, trigger, text, "executed", `Resposta automática enviada: “${String(outcome.reply || "").slice(0, 120)}”`);
+    else if (outcome?.reason === "supervision_required") await logAiRun(admin, companyId, trigger, text, "ended", "Modo supervisionado: sugestão criada em Tarefas internas.");
+    else if (outcome?.reason && outcome.reason !== "assistant_disabled") await logAiRun(admin, companyId, trigger, text, "blocked", `IA não respondeu: ${outcome.reason}`);
+  } catch (error) {
+    console.error(`AI assistant ${channel} reply failed`, error);
+    await logAiRun(admin, companyId, trigger, text, "blocked", `Falha na resposta da IA: ${error instanceof Error ? error.message : "erro desconhecido"}`);
+  }
+}
+
 async function findCompanyForEntry(admin: ReturnType<typeof clients>["admin"], accountId: string) {
   const { data: byIg } = await admin.from("connections").select("company_id,ig_user_id,login_flow,source").eq("ig_user_id", accountId).eq("source", "real").maybeSingle();
   if (byIg) return byIg;
@@ -69,11 +111,17 @@ Deno.serve(async (req) => {
   }
   if (req.method !== "POST") return json({ detail: "Método não permitido." }, 405);
   const raw = new Uint8Array(await req.arrayBuffer());
-  if (!await verifySignature(raw, req.headers.get("x-hub-signature-256"))) return json({ detail: "Assinatura de webhook inválida." }, 403);
+  if (!await verifySignature(raw, req.headers.get("x-hub-signature-256"))) {
+    // Most common cause: the app secret saved in Supabase is not the one of
+    // the Meta app that sends the webhook (Instagram app secret vs Facebook app secret).
+    console.warn("Instagram webhook rejected: invalid signature");
+    return json({ detail: "Assinatura de webhook inválida." }, 403);
+  }
   let payload: Record<string, any>;
   try { payload = JSON.parse(new TextDecoder().decode(raw)); }
   catch { return json({ detail: "Payload inválido." }, 400); }
   const { admin } = clients();
+  console.log("Instagram webhook received", JSON.stringify((payload.entry || []).map((e: Record<string, any>) => ({ id: e.id, messaging: (e.messaging || []).length, changes: (e.changes || []).map((c: Record<string, any>) => c.field) }))));
   const digest = await crypto.subtle.digest("SHA-256", raw);
   const eventId = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   const { error: dedupeError } = await admin.from("webhook_events").insert({ event_id: eventId });
@@ -83,8 +131,11 @@ Deno.serve(async (req) => {
   try {
     for (const entry of payload.entry || []) {
       const account = await findCompanyForEntry(admin, String(entry.id || ""));
-      if (!account) continue;
+      if (!account) { console.warn("Webhook for unknown account", String(entry.id || ""), Object.keys(entry)); continue; }
       const companyId = account.company_id;
+      // Proof that Meta is really delivering events for this account; the
+      // connection screen and dashboard use it instead of trusting "assinado".
+      await admin.from("connections").update({ last_webhook_at: new Date().toISOString() }).eq("company_id", companyId);
       for (const event of entry.messaging || []) {
         if (event.message?.is_echo) continue;
         const text = String(event.message?.text || "").trim();
@@ -95,8 +146,7 @@ Deno.serve(async (req) => {
           await runAutomations(admin, companyId, "message_received", text, {
             conversationId: saved.conversationId, socialUserId: sender, publicName: String(event.sender?.username || ""),
           }, "real");
-          try { await runAiAssistant(admin, companyId, "message", text, saved.conversationId, sender, String(event.sender?.username || "")); }
-          catch (error) { console.error("AI assistant message reply failed", error); }
+          await replyWithAi(admin, companyId, "message", text, saved.conversationId, sender, String(event.sender?.username || ""), saved.message.created_at);
         }
       }
       for (const change of entry.changes || []) {
@@ -116,10 +166,8 @@ Deno.serve(async (req) => {
               conversationId: saved.conversationId, socialUserId: sender,
               publicName: String(value.sender?.username || value.sender?.name || ""),
             }, "real");
-            try {
-              await runAiAssistant(admin, companyId, "message", text, saved.conversationId, sender,
-                String(value.sender?.username || value.sender?.name || ""));
-            } catch (error) { console.error("AI assistant message reply failed", error); }
+            await replyWithAi(admin, companyId, "message", text, saved.conversationId, sender,
+              String(value.sender?.username || value.sender?.name || ""), saved.message.created_at);
           }
           continue;
         }
@@ -128,6 +176,8 @@ Deno.serve(async (req) => {
         const platformId = String(value.id || value.comment_id || "");
         const text = String(value.text || "").trim();
         if (!platformId || !text) continue;
+        // Our own replies come back as comment events; never answer ourselves.
+        if (String(value.from?.id || "") === String(account.ig_user_id)) continue;
         const { data: existing } = await admin.from("comments").select("id").eq("company_id", companyId).eq("platform_comment_id", platformId).maybeSingle();
         if (existing) continue;
         const { data: comment, error } = await admin.from("comments").insert({
@@ -141,8 +191,7 @@ Deno.serve(async (req) => {
         await runAutomations(admin, companyId, "comment_received", text, {
           commentId: comment.id, socialUserId: String(value.from?.id || ""), publicName: String(value.from?.username || ""),
         }, "real");
-        try { await runAiAssistant(admin, companyId, "comment", text, comment.id, String(value.from?.id || ""), String(value.from?.username || "")); }
-        catch (error) { console.error("AI assistant comment reply failed", error); }
+        await replyWithAi(admin, companyId, "comment", text, comment.id, String(value.from?.id || ""), String(value.from?.username || ""));
       }
     }
     return json({ ok: true });

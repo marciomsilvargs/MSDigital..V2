@@ -1,20 +1,22 @@
+import { lazy } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import RequireAuth from "@/components/require-auth";
 import AppShell from "@/components/app-shell";
 import Login from "@/pages/login";
-import Dashboard from "@/pages/dashboard";
-import Companies from "@/pages/companies";
-import ConnectionPage from "@/pages/connection";
-import Stories from "@/pages/stories";
-import Inbox from "@/pages/inbox";
-import Comments from "@/pages/comments";
-import Automations from "@/pages/automations";
-import Reports from "@/pages/reports";
-import Assistant from "@/pages/assistant";
+const Dashboard = lazy(() => import("@/pages/dashboard"));
+const Companies = lazy(() => import("@/pages/companies"));
+const ConnectionPage = lazy(() => import("@/pages/connection"));
+const Stories = lazy(() => import("@/pages/stories"));
+const Inbox = lazy(() => import("@/pages/inbox"));
+const Comments = lazy(() => import("@/pages/comments"));
+const Automations = lazy(() => import("@/pages/automations"));
+const Reports = lazy(() => import("@/pages/reports"));
+const Assistant = lazy(() => import("@/pages/assistant"));
 import Privacy from "@/pages/privacy";
 
-// One <Route> per page in src/pages; BrowserRouter already wraps this in main.tsx.
+// Pages inside the shell load on demand (React Flow, calendars, charts stay
+// out of the login bundle). One <Route> per page in src/pages; BrowserRouter already wraps this in main.tsx.
 export default function App() {
   return (
     <>

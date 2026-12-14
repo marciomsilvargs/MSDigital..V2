@@ -42,6 +42,7 @@ export default function Comments() {
     queryFn: () =>
       apiGet<CommentItem[]>(`/companies/${companyId}/comments?status=${filter}&q=${encodeURIComponent(search)}`),
     enabled: !!companyId,
+    refetchInterval: 20_000,
   });
   const { data: connStatus } = useQuery({
     queryKey: companyKey(companyId, "connection"),

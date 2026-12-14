@@ -214,6 +214,19 @@ export default function ConnectionPage() {
                   </p>
                 </div>
                 <div>
+                  <p className="text-xs text-[#94A3B8]">Último evento recebido da Meta</p>
+                  {(() => {
+                    const at = connection.last_webhook_at ? new Date(connection.last_webhook_at) : null;
+                    const stale = !at || Date.now() - at.getTime() > 48 * 3_600_000;
+                    return (
+                      <p className={`text-sm ${stale ? "text-[#F59E0B]" : "text-[#F8FAFC]"}`} data-testid="connection-last-webhook">
+                        {at ? format(at, "dd 'de' MMM 'às' HH:mm", { locale: ptBR }) : "nenhum evento recebido ainda"}
+                        {stale && " · verifique os webhooks no app da Meta"}
+                      </p>
+                    );
+                  })()}
+                </div>
+                <div>
                   <p className="text-xs text-[#94A3B8]">Validade do token</p>
                   <p className="text-sm text-[#F8FAFC]" data-testid="connection-token-expiry">
                     {connection.token_expires_at

@@ -1,11 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { getCurrentUser, isSupabaseConfigured } from "@/lib/supabase";
 
 // Auth gate: renders the app shell splash while checking the session cookie,
 // redirects to the split login screen when there is no session.
 export default function RequireAuth({ children }: { children: React.ReactNode }) {
+  const location = useLocation();
+  // Sent to the login screen so it can return here after signing in.
+  const from = location.pathname + location.search;
   const { isLoading, error } = useQuery({
     queryKey: ["me"],
     queryFn: getCurrentUser,
@@ -26,7 +29,7 @@ export default function RequireAuth({ children }: { children: React.ReactNode })
   }
 
   if (error) {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/" replace state={{ from }} />;
   }
 
   return <>{children}</>;
