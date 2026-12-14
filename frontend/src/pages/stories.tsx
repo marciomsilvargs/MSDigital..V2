@@ -374,7 +374,8 @@ export default function Stories() {
     return groups;
   }, {});
   const historyGroupEntries = Object.entries(historyGroups).sort(([a], [b]) => b.localeCompare(a));
-  const selectableHistoryStories = visibleHistoryStories.filter((story) => ["draft", "scheduled"].includes(story.status));
+  // Failed rows are selectable too, so old failures can be removed in bulk.
+  const selectableHistoryStories = visibleHistoryStories.filter((story) => ["draft", "scheduled", "failed"].includes(story.status));
   const allSelectableSelected = selectableHistoryStories.length > 0 && selectableHistoryStories.every((story) => selectedStoryIds.includes(story.id));
   const selectedStories = stories.filter((story) => selectedStoryIds.includes(story.id));
   const selectedCancelable = selectedStories.filter((story) => ["draft", "scheduled"].includes(story.status));
@@ -393,7 +394,7 @@ export default function Stories() {
   }
 
   function toggleGroupSelection(groupStories: Story[]) {
-    const ids = groupStories.filter((story) => ["draft", "scheduled"].includes(story.status)).map((story) => story.id);
+    const ids = groupStories.filter((story) => ["draft", "scheduled", "failed"].includes(story.status)).map((story) => story.id);
     const allSelected = ids.length > 0 && ids.every((id) => selectedStoryIds.includes(id));
     setSelectedStoryIds((current) => allSelected ? current.filter((id) => !ids.includes(id)) : [...new Set([...current, ...ids])]);
   }
@@ -827,7 +828,7 @@ export default function Stories() {
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#282E40] pt-3">
                 <label className="flex items-center gap-2 text-xs text-[#CBD5E1]">
                   <input type="checkbox" checked={allSelectableSelected} onChange={(event) => setSelectedStoryIds(event.target.checked ? selectableHistoryStories.map((story) => story.id) : [])} className="h-4 w-4 accent-[#C5A46D]" aria-label="Selecionar todos os agendamentos visíveis" />
-                  Selecionar agendados visíveis ({selectableHistoryStories.length})
+                  Selecionar visíveis ({selectableHistoryStories.length})
                 </label>
                 <span className="text-xs text-[#64748B]">{selectedStoryIds.length} selecionado(s)</span>
                 <div className="ml-auto flex gap-2">
@@ -846,7 +847,7 @@ export default function Stories() {
             <div className="stories-scrollbar max-h-[620px] space-y-3 overflow-y-auto pr-1">
               {historyView === "grouped" && historyGroupEntries.map(([month, groupStories]) => {
                 const monthLabel = format(parseISO(`${month}-01`), "MMMM 'de' yyyy", { locale: ptBR });
-                const groupSelectable = groupStories.filter((story) => ["draft", "scheduled"].includes(story.status));
+                const groupSelectable = groupStories.filter((story) => ["draft", "scheduled", "failed"].includes(story.status));
                 const groupSelected = groupSelectable.length > 0 && groupSelectable.every((story) => selectedStoryIds.includes(story.id));
                 return (
                   <details key={month} open={historyGroupEntries[0]?.[0] === month} className="rounded-xl border border-[#282E40] bg-[#10131B]">

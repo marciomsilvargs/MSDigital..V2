@@ -32,7 +32,10 @@ Deno.serve(async (req) => {
       platform_message_id: String(sent.message_id || ""),
     }).select("*").single();
     if (messageError) throw messageError;
-    const { error: updateError } = await admin.from("conversations").update({ last_message_at: message.created_at, unread: 0, status: conversation.status === "resolved" ? "open" : conversation.status })
+    // A person answered by hand: keep the AI out of this conversation for 12h
+    // so it does not talk over the team. "Retomar IA" in the panel undoes it.
+    const pauseUntil = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+    const { error: updateError } = await admin.from("conversations").update({ last_message_at: message.created_at, unread: 0, status: conversation.status === "resolved" ? "open" : conversation.status, ai_paused_until: pauseUntil })
       .eq("id", conversationId).eq("company_id", companyId);
     if (updateError) throw updateError;
     return json(message);

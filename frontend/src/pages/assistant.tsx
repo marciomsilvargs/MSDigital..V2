@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Bot, Check, Plus, Save, Sparkles, Trash2, Upload, UserRound } from "lucide-react";
+import { BookOpen, Bot, Check, Pencil, Plus, Save, Sparkles, Trash2, Upload, UserRound, X } from "lucide-react";
+import AssistantTester from "@/components/assistant-tester";
 import { toast } from "sonner";
 import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from "@/lib/api";
 import { companyKey, useCompanies } from "@/lib/company-context";
@@ -27,6 +28,7 @@ export default function Assistant() {
   const companyId = activeCompany?.id;
   const [form, setForm] = useState<Partial<AiAssistant>>({});
   const [newEntry, setNewEntry] = useState({ kind: "faq" as KnowledgeEntryKind, title: "", content: "" });
+  const [editing, setEditing] = useState<{ id: string; kind: KnowledgeEntryKind; title: string; content: string } | null>(null);
 
   const { data: workspace, isLoading, error } = useQuery({
     queryKey: companyKey(companyId, "assistant"),
@@ -52,6 +54,11 @@ export default function Assistant() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiDelete<void>(`/companies/${companyId}/assistant/entries/${id}`),
     onSuccess: () => { invalidate(); toast.success("Conhecimento removido."); }, onError: errorToast,
+  });
+  const editMutation = useMutation({
+    mutationFn: (entry: { id: string; kind: KnowledgeEntryKind; title: string; content: string }) =>
+      apiPatch<KnowledgeEntry>(`/companies/${companyId}/assistant/entries/${entry.id}`, { kind: entry.kind, title: entry.title.trim(), content: entry.content.trim() }),
+    onSuccess: () => { invalidate(); setEditing(null); toast.success("Conhecimento atualizado no rascunho."); }, onError: errorToast,
   });
   const publishMutation = useMutation({
     mutationFn: () => apiPost<Workspace>(`/companies/${companyId}/assistant/publish`),
@@ -85,7 +92,8 @@ export default function Assistant() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="space-y-5 border-[#282E40] bg-[#181C26] p-5 lg:col-span-5">
+        <div className="space-y-6 lg:col-span-5">
+        <Card className="space-y-5 border-[#282E40] bg-[#181C26] p-5">
           <div className="flex items-center gap-3"><Bot className="h-5 w-5 text-[#C5A46D]" /><div><h2 className="font-semibold text-[#F8FAFC]">Configuração do assistente</h2><p className="text-xs text-[#94A3B8]">Estas regras valem somente para {activeCompany.name}.</p></div></div>
           <div className="space-y-2"><Label className="text-[#94A3B8]">Nome</Label><Input value={form.name ?? ""} onChange={(e) => update({ name: e.target.value })} className="border-[#282E40] bg-[#10131B] text-[#F8FAFC]" /></div>
           <div className="space-y-2"><Label className="text-[#94A3B8]">Personalidade</Label><Textarea value={form.personality ?? ""} onChange={(e) => update({ personality: e.target.value })} placeholder="Ex.: acolhedor, objetivo e profissional" className="min-h-24 border-[#282E40] bg-[#10131B] text-[#F8FAFC]" /></div>
@@ -95,11 +103,27 @@ export default function Assistant() {
           <div className="space-y-2"><Label className="text-[#94A3B8]">Mensagem de transferência</Label><Textarea value={form.handoff_message ?? ""} onChange={(e) => update({ handoff_message: e.target.value })} className="border-[#282E40] bg-[#10131B] text-[#F8FAFC]" /></div>
           <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="bg-[#C5A46D] font-semibold text-[#10131B] hover:bg-[#D8B77E]"><Save className="h-4 w-4" /> Salvar configuração</Button>
         </Card>
+        <AssistantTester companyId={activeCompany.id} versionId={workspace.version.id} versionLabel={`rascunho v${workspace.version.version_number}`} />
+        </div>
 
         <Card className="space-y-5 border-[#282E40] bg-[#181C26] p-5 lg:col-span-7">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div className="flex items-center gap-3"><BookOpen className="h-5 w-5 text-[#C5A46D]" /><div><h2 className="font-semibold text-[#F8FAFC]">Base de conhecimento</h2><p className="text-xs text-[#94A3B8]">Rascunho v{workspace.version.version_number} · {workspace.entries.length} itens cadastrados</p></div></div><Button onClick={() => publishMutation.mutate()} disabled={publishMutation.isPending || workspace.entries.length === 0} className="bg-[#C5A46D] font-semibold text-[#10131B] hover:bg-[#D8B77E]"><Check className="h-4 w-4" /> Publicar versão</Button></div>
           <div className="grid gap-3 rounded-lg border border-dashed border-[#3A4052] bg-[#10131B] p-4 sm:grid-cols-[180px_1fr]"><select value={newEntry.kind} onChange={(e) => setNewEntry((v) => ({ ...v, kind: e.target.value as KnowledgeEntryKind }))} className="h-10 rounded-md border border-[#282E40] bg-[#181C26] px-3 text-sm text-[#F8FAFC]">{kinds.map((kind) => <option key={kind.value} value={kind.value}>{kind.label}</option>)}</select><Input value={newEntry.title} onChange={(e) => setNewEntry((v) => ({ ...v, title: e.target.value }))} placeholder="Título (ex.: Horário da linha de tiro)" className="border-[#282E40] bg-[#181C26] text-[#F8FAFC]" /><Textarea value={newEntry.content} onChange={(e) => setNewEntry((v) => ({ ...v, content: e.target.value }))} placeholder="Informação que o assistente poderá consultar…" className="min-h-20 border-[#282E40] bg-[#181C26] text-[#F8FAFC] sm:col-span-2" /><Button onClick={() => addMutation.mutate()} disabled={!newEntry.title.trim() || !newEntry.content.trim() || addMutation.isPending} className="bg-[#202534] text-[#F8FAFC] hover:bg-[#2A3144] sm:col-span-2"><Plus className="h-4 w-4" /> Adicionar conhecimento</Button></div>
-          <div className="space-y-3">{workspace.entries.map((entry) => <div key={entry.id} className="flex items-start gap-3 rounded-lg border border-[#282E40] bg-[#10131B] p-3"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><Badge className="border border-[#C5A46D]/30 bg-[#2A2317] text-[#E9D2A8]">{kinds.find((kind) => kind.value === entry.kind)?.label ?? entry.kind}</Badge><p className="font-semibold text-[#F8FAFC]">{entry.title}</p></div><p className="mt-1 whitespace-pre-wrap text-sm text-[#94A3B8]">{entry.content}</p></div><Button size="icon" variant="ghost" onClick={() => { if (window.confirm("Remover este conhecimento do rascunho?")) deleteMutation.mutate(entry.id); }} className="text-[#F87171]" aria-label="Remover conhecimento"><Trash2 className="h-4 w-4" /></Button></div>)}{workspace.entries.length === 0 && <div className="rounded-lg border border-dashed border-[#282E40] p-8 text-center text-sm text-[#94A3B8]"><Upload className="mx-auto mb-2 h-6 w-6 text-[#C5A46D]" />Adicione horários, preços, serviços, cursos, eventos e perguntas frequentes.</div>}</div>
+          <div className="space-y-3">{workspace.entries.map((entry) => editing?.id === entry.id ? (
+            <div key={entry.id} className="grid gap-2 rounded-lg border border-[#C5A46D]/40 bg-[#10131B] p-3 sm:grid-cols-[160px_1fr]">
+              <select value={editing.kind} onChange={(e) => setEditing({ ...editing, kind: e.target.value as KnowledgeEntryKind })} aria-label="Tipo" className="h-9 rounded-md border border-[#282E40] bg-[#181C26] px-2 text-sm text-[#F8FAFC]">{kinds.map((kind) => <option key={kind.value} value={kind.value}>{kind.label}</option>)}</select>
+              <Input value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} aria-label="Título" className="h-9 border-[#282E40] bg-[#181C26] text-[#F8FAFC]" />
+              <Textarea value={editing.content} onChange={(e) => setEditing({ ...editing, content: e.target.value })} aria-label="Conteúdo" className="min-h-24 border-[#282E40] bg-[#181C26] text-[#F8FAFC] sm:col-span-2" />
+              <div className="flex justify-end gap-2 sm:col-span-2">
+                <Button size="sm" variant="ghost" onClick={() => setEditing(null)} className="text-[#94A3B8]"><X className="h-4 w-4" /> Cancelar</Button>
+                <Button size="sm" onClick={() => editMutation.mutate(editing)} disabled={!editing.title.trim() || !editing.content.trim() || editMutation.isPending} className="bg-[#C5A46D] font-semibold text-[#10131B] hover:bg-[#D8B77E]"><Check className="h-4 w-4" /> Salvar</Button>
+              </div>
+            </div>
+          ) : (
+            <div key={entry.id} className="group flex items-start gap-3 rounded-lg border border-[#282E40] bg-[#10131B] p-3"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><Badge className="border border-[#C5A46D]/30 bg-[#2A2317] text-[#E9D2A8]">{kinds.find((kind) => kind.value === entry.kind)?.label ?? entry.kind}</Badge><p className="font-semibold text-[#F8FAFC]">{entry.title}</p></div><p className="mt-1 whitespace-pre-wrap text-sm text-[#94A3B8]">{entry.content}</p></div>
+              <Button size="icon" variant="ghost" onClick={() => setEditing({ id: entry.id, kind: entry.kind, title: entry.title, content: entry.content })} className="text-[#94A3B8] hover:text-[#F8FAFC]" aria-label="Editar conhecimento"><Pencil className="h-4 w-4" /></Button>
+              <Button size="icon" variant="ghost" onClick={() => { if (window.confirm("Remover este conhecimento do rascunho?")) deleteMutation.mutate(entry.id); }} className="text-[#F87171]" aria-label="Remover conhecimento"><Trash2 className="h-4 w-4" /></Button></div>
+          ))}{workspace.entries.length === 0 && <div className="rounded-lg border border-dashed border-[#282E40] p-8 text-center text-sm text-[#94A3B8]"><Upload className="mx-auto mb-2 h-6 w-6 text-[#C5A46D]" />Adicione horários, preços, serviços, cursos, eventos e perguntas frequentes.</div>}</div>
         </Card>
       </div>
 

@@ -55,6 +55,7 @@ async function replyWithAi(admin: Admin, companyId: string, channel: "message" |
     const outcome: Record<string, any> = await runAiAssistant(admin, companyId, channel, text, id, sender, name);
     if (outcome?.sent) await logAiRun(admin, companyId, trigger, text, "executed", `Resposta automática enviada: “${String(outcome.reply || "").slice(0, 120)}”`);
     else if (outcome?.reason === "supervision_required") await logAiRun(admin, companyId, trigger, text, "ended", "Modo supervisionado: sugestão criada em Tarefas internas.");
+    else if (outcome?.reason === "paused_by_team") await logAiRun(admin, companyId, trigger, text, "ended", "IA pausada nesta conversa: atendimento com a equipe.");
     else if (outcome?.reason && outcome.reason !== "assistant_disabled") await logAiRun(admin, companyId, trigger, text, "blocked", `IA não respondeu: ${outcome.reason}`);
   } catch (error) {
     console.error(`AI assistant ${channel} reply failed`, error);

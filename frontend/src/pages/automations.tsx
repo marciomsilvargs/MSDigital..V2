@@ -33,6 +33,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LockBanner } from "@/components/connection-bits";
+import AutomationSimulator from "@/components/automation-simulator";
 
 type MSNode = Node<FlowNodeData>;
 
@@ -491,6 +492,8 @@ export default function Automations() {
           </div>
         </div>
       </div>
+
+      <AutomationSimulator automations={automations} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 md:gap-6">
         <div className="rounded-xl border border-[#282E40] bg-[#181C26] p-5" data-testid="automation-runs-panel">

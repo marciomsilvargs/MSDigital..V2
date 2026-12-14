@@ -60,7 +60,33 @@ async function generateGeminiReply(context: string, question: string, persona: {
   return text.slice(0, 900);
 }
 
+// Dry run used by the "Testar o assistente" box: same rules and model as the
+// real reply, but nothing is sent, stored or counted.
+export async function previewAiReply(admin: SupabaseClient, companyId: string, versionId: string, question: string, history = "") {
+  const { data: assistant, error: assistantError } = await admin.from("ai_assistants")
+    .select("name,personality,handoff_message").eq("company_id", companyId).maybeSingle();
+  if (assistantError) throw assistantError;
+  const { data: version } = await admin.from("knowledge_versions").select("id").eq("id", versionId).eq("company_id", companyId).maybeSingle();
+  if (!version) throw new Error("Versão da base não encontrada nesta empresa.");
+  const { data: entries, error } = await admin.from("knowledge_entries").select("kind,title,content")
+    .eq("company_id", companyId).eq("knowledge_version_id", versionId).eq("active", true).order("created_at", { ascending: true });
+  if (error) throw error;
+  if (!entries?.length) return { reply: "", source: "empty" as const };
+  const { data: company } = await admin.from("companies").select("name").eq("id", companyId).maybeSingle();
+  const companyName = String(company?.name || "nossa empresa");
+  const handoff = String(assistant?.handoff_message || "Vou encaminhar você para nossa equipe.");
+  const template = knowledgeReply(entries as KnowledgeEntry[], question, handoff, companyName, undefined);
+  if (template) return { reply: template, source: "template" as const };
+  const context = entries.map((entry: Record<string, unknown>) => String(entry.title) + ": " + String(entry.content)).join("\n");
+  const reply = await generateGeminiReply(context, question, { name: String(assistant?.name || ""), personality: String(assistant?.personality || ""), company: companyName }, history);
+  return { reply, source: "ai" as const };
+}
+
 export async function runAiAssistant(admin: SupabaseClient, companyId: string, channel: Channel, sourceText: string, contextId: string, socialUserId = "", publicName = "") {
+  if (channel === "message") {
+    const { data: paused } = await admin.from("conversations").select("ai_paused_until").eq("id", contextId).eq("company_id", companyId).maybeSingle();
+    if (paused?.ai_paused_until && new Date(paused.ai_paused_until).getTime() > Date.now()) return { skipped: true, reason: "paused_by_team" };
+  }
   const { data: assistant, error: assistantError } = await admin.from("ai_assistants")
     .select("id,name,personality,mode,enabled,human_handoff_enabled,handoff_message,active_knowledge_version_id")
     .eq("company_id", companyId).maybeSingle();
@@ -113,6 +139,7 @@ export async function runAiAssistant(admin: SupabaseClient, companyId: string, c
   if (channel === "message") {
     const { data: conversation } = await admin.from("conversations").select("*").eq("id", contextId).eq("company_id", companyId).maybeSingle();
     if (!conversation) return { skipped: true, reason: "conversation_not_found" };
+    if (conversation.ai_paused_until && new Date(conversation.ai_paused_until).getTime() > Date.now()) return { skipped: true, reason: "paused_by_team" };
     const { data: inbound } = await admin.from("messages").select("created_at").eq("company_id", companyId).eq("conversation_id", contextId).eq("direction", "in").order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (!inbound || Date.now() - new Date(inbound.created_at).getTime() > 24 * 60 * 60_000) return { skipped: true, reason: "meta_window_expired" };
     const sent = await sendInstagramMessage(conn.ig_user_id, String(conversation.platform_scoped_id || ""), reply, conn.token, conn.login_flow);

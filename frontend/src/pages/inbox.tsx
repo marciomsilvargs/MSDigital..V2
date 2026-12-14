@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { CalendarClock, Check, Clock3, MessageCircle, Search, Send, StickyNote, Tag, UserCog, X } from "lucide-react";
+import { Bot, BotOff, CalendarClock, Check, Clock3, MessageCircle, Search, Send, StickyNote, Tag, UserCog, X } from "lucide-react";
 import { toast } from "sonner";
 import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from "@/lib/api";
 import { companyKey, useCompanies } from "@/lib/company-context";
@@ -106,6 +106,20 @@ export default function Inbox() {
       setReplyText("");
       invalidate();
       toast.success("Resposta enviada.");
+    },
+    onError: errorToast,
+  });
+
+  const isAiPaused = (conversation?: Conversation | null) =>
+    !!conversation?.ai_paused_until && new Date(conversation.ai_paused_until).getTime() > Date.now();
+
+  const aiPauseMutation = useMutation({
+    mutationFn: (pause: boolean) => apiPatch<Conversation>(`/companies/${companyId}/conversations/${activeId}`, {
+      ai_paused_until: pause ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() : null,
+    }),
+    onSuccess: (_data, pause) => {
+      invalidate();
+      toast.success(pause ? "IA pausada nesta conversa por 24h. A equipe assume o atendimento." : "IA retomada nesta conversa.");
     },
     onError: errorToast,
   });
@@ -216,6 +230,9 @@ export default function Inbox() {
                   </div>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1">
+                  {isAiPaused(conv) && (
+                    <Badge className="rounded-full border-[#818CF8]/40 bg-[#222538] text-[#A5B4FC]">Equipe atendendo</Badge>
+                  )}
                   {conv.unread > 0 && (
                     <Badge className="rounded-full border-[#FBBF24]/40 bg-[#2A1D17] text-[#FBBF24]" data-testid={`inbox-unanswered-${conv.id}`}>
                       Não respondida
@@ -326,6 +343,23 @@ export default function Inbox() {
         <div className={detail ? "space-y-5 border-t border-[#282E40] p-4 md:col-span-12 lg:col-span-3 lg:border-t-0" : "hidden"} data-testid="inbox-details-panel">
           {detail && (
             <>
+              <div className="space-y-2 rounded-lg border border-[#282E40] bg-[#10131B] p-3" data-testid="inbox-ai-toggle">
+                <div className="flex items-center gap-2 text-sm font-medium text-[#F8FAFC]">
+                  {isAiPaused(detail) ? <BotOff className="h-4 w-4 text-[#A5B4FC]" /> : <Bot className="h-4 w-4 text-[#4ADE80]" />}
+                  {isAiPaused(detail) ? "Equipe atendendo" : "IA respondendo"}
+                </div>
+                <p className="text-xs leading-relaxed text-[#94A3B8]">
+                  {isAiPaused(detail)
+                    ? `A IA não responde esta conversa até ${format(parseISO(detail.ai_paused_until!), "dd/MM 'às' HH:mm", { locale: ptBR })}. Responder pelo painel também pausa a IA por 12h.`
+                    : "A IA responde sozinha. Pause para alguém da equipe assumir sem respostas duplicadas."}
+                </p>
+                <Button size="sm" variant="outline" disabled={aiPauseMutation.isPending}
+                  onClick={() => aiPauseMutation.mutate(!isAiPaused(detail))}
+                  className="h-8 w-full border-[#282E40] bg-[#181C26] text-xs text-[#F8FAFC] hover:border-[#C5A46D]/40 hover:bg-[#202534]">
+                  {isAiPaused(detail) ? "Retomar IA" : "Pausar IA nesta conversa"}
+                </Button>
+              </div>
+
               <div className="space-y-1.5">
                 <Label className="text-xs uppercase tracking-widest text-[#C5A46D]">Status do atendimento</Label>
                 <Select
