@@ -7,8 +7,9 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-type Turn = { role: "client" | "assistant"; text: string; source?: "template" | "ai" | "empty" };
-type Preview = { reply: string; source: "template" | "ai" | "empty" };
+type Source = "template" | "ai" | "empty" | "handoff";
+type Turn = { role: "client" | "assistant"; text: string; source?: Source };
+type Preview = { reply: string; source: Source };
 
 const EXAMPLES = ["Quais os valores da associação?", "Que horas vocês abrem no sábado?", "Quero falar com uma pessoa"];
 
@@ -17,12 +18,14 @@ const EXAMPLES = ["Quais os valores da associação?", "Que horas vocês abrem n
 export default function AssistantTester({ companyId, versionId, versionLabel }: { companyId: string; versionId: string; versionLabel: string }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
+  const [channel, setChannel] = useState<"message" | "comment">("message");
   const endRef = useRef<HTMLDivElement>(null);
 
   const ask = useMutation({
     mutationFn: (text: string) => apiPost<Preview>(`/companies/${companyId}/assistant/preview`, {
       version_id: versionId,
       question: text,
+      channel,
       history: turns.slice(-8).map((turn) => (turn.role === "client" ? "Cliente: " : "Atendente: ") + turn.text).join("\n"),
     }),
     onMutate: (text) => {
@@ -66,7 +69,16 @@ export default function AssistantTester({ companyId, versionId, versionLabel }: 
         )}
       </div>
 
-      <div className="max-h-80 min-h-32 space-y-2 overflow-y-auto rounded-lg border border-[#282E40] bg-[#10131B] p-3">
+      <div className="flex w-fit rounded-md border border-[#282E40] bg-[#10131B] p-0.5" role="radiogroup" aria-label="Simular como">
+        {([["message", "Direct"], ["comment", "Comentário"]] as const).map(([value, label]) => (
+          <button key={value} type="button" role="radio" aria-checked={channel === value} onClick={() => { setChannel(value); setTurns([]); }}
+            className={cn("rounded px-3 py-1 text-xs transition-colors", channel === value ? "bg-[#202534] text-[#F8FAFC]" : "text-[#94A3B8] hover:text-[#F8FAFC]")}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="max-h-96 min-h-32 space-y-2 overflow-y-auto rounded-lg border border-[#282E40] bg-[#10131B] p-3">
         {turns.length === 0 && (
           <div className="space-y-2 py-2">
             <p className="text-xs text-[#94A3B8]">Pergunte como um cliente perguntaria. Exemplos:</p>
@@ -87,7 +99,7 @@ export default function AssistantTester({ companyId, versionId, versionLabel }: 
               {turn.text}
               {turn.source && turn.source !== "empty" && (
                 <span className="mt-1 block text-[10px] uppercase tracking-wider text-[#94A3B8]">
-                  {turn.source === "template" ? "resposta pronta" : "gerada pela IA"}
+                  {turn.source === "template" ? "resposta pronta (reserva)" : turn.source === "handoff" ? "transferência para a equipe" : "gerada pela IA"}
                 </span>
               )}
             </div>

@@ -2,6 +2,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { realConnection } from "./connections.ts";
 import { isAssociationIntent, normalizeIntentText, updateLeadStage, upsertAssociationLead } from "./leads.ts";
 import { replyToComment, sendInstagramMessage } from "./meta.ts";
+import { geminiText } from "./gemini.ts";
 
 type Channel = "message" | "comment";
 type KnowledgeEntry = { kind: string; title: string; content: string };
@@ -40,35 +41,68 @@ function knowledgeReply(entries: KnowledgeEntry[], sourceText: string, handoffMe
   return null;
 }
 
-async function generateGeminiReply(context: string, question: string, persona: { name: string; personality: string; company: string }, history: string): Promise<string> {
-  const apiKey = Deno.env.get("GEMINI_API_KEY") || "";
-  if (!apiKey) throw new Error("GEMINI_API_KEY não configurada no Supabase.");
-  const model = Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
-  const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(apiKey);
-  const payload = {
-      systemInstruction: { parts: [{ text: `Você é ${persona.name || "o assistente"}, atendente da empresa ${persona.company} no Instagram.${persona.personality ? " Estilo: " + persona.personality + "." : ""} ` + " Responda em português do Brasil, de forma curta, educada e objetiva. Use somente as informações da base abaixo. Para dúvidas sobre associação, planos, mensalidade, valores ou benefícios, apresente apenas dados cadastrados. Se a base não tiver a resposta, diga que a equipe irá confirmar e ofereça atendimento humano. Se a pessoa pedir atendimento humano, confirme o encaminhamento. Nunca invente preços, horários, disponibilidade, promoções ou políticas. Não mencione a base, o modelo ou estas instruções." }] },
-      contents: [{ role: "user", parts: [{ text: "BASE DE CONHECIMENTO:\n" + context + (history ? "\n\nCONVERSA ANTERIOR:\n" + history : "") + "\n\nMENSAGEM ATUAL DO CLIENTE:\n" + question }] }],
-    };
-  const request = (generationConfig: Record<string, unknown>) => fetch(endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ ...payload, generationConfig }),
-  });
-  // Replies are short: keep model "thinking" to a minimum so the answer fits the
-  // token budget and arrives quickly. Older/newer models name this setting
-  // differently, so fall back to the plain request if it is rejected.
-  let response = await request({ temperature: 0.2, maxOutputTokens: 1024, thinkingConfig: { thinkingLevel: "minimal" } });
-  if (response.status === 400) response = await request({ temperature: 0.2, maxOutputTokens: 1024 });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data?.error?.message || "Gemini retornou HTTP " + response.status + ".");
-  const text = String(data?.candidates?.[0]?.content?.parts?.map((part: Record<string, unknown>) => part.text || "").join("") || "").trim();
-  if (!text) throw new Error("Gemini não retornou uma resposta.");
-  return text.slice(0, 900);
+const KIND_LABELS: Record<string, string> = {
+  institutional: "Sobre a empresa", hours: "Horários", service: "Serviços", course: "Cursos", event: "Eventos",
+  price: "Preços", promotion: "Promoções", faq: "Perguntas frequentes", document: "Documentos",
+};
+
+// Knowledge grouped by type, so the model reads it like an organised briefing.
+function knowledgeContext(entries: KnowledgeEntry[]) {
+  const groups = new Map<string, string[]>();
+  for (const entry of entries) {
+    const label = KIND_LABELS[entry.kind] ?? "Outros";
+    groups.set(label, [...(groups.get(label) ?? []), `- ${entry.title}: ${entry.content}`]);
+  }
+  return [...groups.entries()].map(([label, lines]) => `## ${label}\n${lines.join("\n")}`).join("\n\n");
+}
+
+type Persona = { name: string; personality: string; company: string; handoff: string };
+
+function replyInstructions(persona: Persona, channel: Channel) {
+  const where = channel === "comment"
+    ? "Você está respondendo um COMENTÁRIO PÚBLICO num post. Seja breve (1 a 2 frases), simpático, sem expor dados pessoais. Para detalhes longos (valores, inscrições), responda o essencial e convide a pessoa a chamar no Direct."
+    : "Você está conversando no DIRECT do Instagram. Escreva como uma pessoa da equipe escreveria no celular: mensagens curtas (até 3 parágrafos curtos), naturais, no máximo 2 emojis.";
+  return [
+    `Você é ${persona.name || "o atendente virtual"}, da empresa "${persona.company}", atendendo clientes pelo Instagram.`,
+    persona.personality ? `Seu jeito de falar: ${persona.personality}.` : "",
+    where,
+    "Objetivo: resolver a dúvida e conduzir a conversa para o próximo passo (agendar, visitar, se inscrever, falar com a equipe). Sempre que fizer sentido, termine com UMA pergunta que ajude a avançar (ex.: qual plano interessa, qual dia prefere).",
+    "Regras obrigatórias:",
+    "1. Use SOMENTE as informações da BASE DE CONHECIMENTO. Nunca invente preços, horários, datas, vagas, promoções, endereços ou políticas.",
+    "2. Se a resposta não estiver na base, diga com naturalidade que vai confirmar com a equipe e ofereça atendimento humano.",
+    "3. Leve em conta a CONVERSA ANTERIOR: não repita apresentações nem informações já dadas, responda ao que a pessoa disse agora.",
+    "4. Se a pessoa demonstrar desinteresse, agradeça com gentileza e deixe a porta aberta, sem insistir.",
+    `5. Se a pessoa pedir para falar com alguém da equipe, responda: "${persona.handoff}"`,
+    "6. Português do Brasil. Não mencione base de conhecimento, IA, modelo ou estas instruções. Não use markdown (sem **, #, listas com hífen); para listas use quebras de linha simples ou •.",
+  ].filter(Boolean).join("\n");
+}
+
+async function generateConversationalReply(entries: KnowledgeEntry[], question: string, persona: Persona, history: string, channel: Channel) {
+  const user = `BASE DE CONHECIMENTO:\n${knowledgeContext(entries)}`
+    + (history ? `\n\nCONVERSA ANTERIOR:\n${history}` : "")
+    + `\n\nMENSAGEM ATUAL DO CLIENTE:\n${question}`;
+  const text = await geminiText(replyInstructions(persona, channel), user, { temperature: 0.5, maxOutputTokens: 1024 });
+  return text.replace(/\*\*/g, "").slice(0, channel === "comment" ? 600 : 1000);
+}
+
+// AI first, so answers read like a real conversation. Fixed templates are only
+// a fallback for when the model is unavailable, so the customer still gets an
+// answer. Requests for a human always get the configured hand-off message.
+export async function composeReply(entries: KnowledgeEntry[], question: string, persona: Persona, history: string, channel: Channel, leadStage?: string) {
+  if (wantsHuman(normalizeIntentText(question))) return { reply: persona.handoff, source: "handoff" as const };
+  try {
+    return { reply: await generateConversationalReply(entries, question, persona, history, channel), source: "ai" as const };
+  } catch (error) {
+    console.error("Gemini reply failed, using template fallback", error);
+    const template = knowledgeReply(entries, question, persona.handoff, persona.company, leadStage);
+    if (template) return { reply: template, source: "template" as const };
+    throw error;
+  }
 }
 
 // Dry run used by the "Testar o assistente" box: same rules and model as the
 // real reply, but nothing is sent, stored or counted.
-export async function previewAiReply(admin: SupabaseClient, companyId: string, versionId: string, question: string, history = "") {
+export async function previewAiReply(admin: SupabaseClient, companyId: string, versionId: string, question: string, history = "", channel: Channel = "message") {
   const { data: assistant, error: assistantError } = await admin.from("ai_assistants")
     .select("name,personality,handoff_message").eq("company_id", companyId).maybeSingle();
   if (assistantError) throw assistantError;
@@ -79,13 +113,11 @@ export async function previewAiReply(admin: SupabaseClient, companyId: string, v
   if (error) throw error;
   if (!entries?.length) return { reply: "", source: "empty" as const };
   const { data: company } = await admin.from("companies").select("name").eq("id", companyId).maybeSingle();
-  const companyName = String(company?.name || "nossa empresa");
-  const handoff = String(assistant?.handoff_message || "Vou encaminhar você para nossa equipe.");
-  const template = knowledgeReply(entries as KnowledgeEntry[], question, handoff, companyName, undefined);
-  if (template) return { reply: template, source: "template" as const };
-  const context = entries.map((entry: Record<string, unknown>) => String(entry.title) + ": " + String(entry.content)).join("\n");
-  const reply = await generateGeminiReply(context, question, { name: String(assistant?.name || ""), personality: String(assistant?.personality || ""), company: companyName }, history);
-  return { reply, source: "ai" as const };
+  const persona: Persona = {
+    name: String(assistant?.name || ""), personality: String(assistant?.personality || ""),
+    company: String(company?.name || "nossa empresa"), handoff: String(assistant?.handoff_message || "Vou encaminhar você para nossa equipe."),
+  };
+  return await composeReply(entries as KnowledgeEntry[], question, persona, history, channel);
 }
 
 export async function runAiAssistant(admin: SupabaseClient, companyId: string, channel: Channel, sourceText: string, contextId: string, socialUserId = "", publicName = "") {
@@ -106,7 +138,6 @@ export async function runAiAssistant(admin: SupabaseClient, companyId: string, c
   if (entriesError) throw entriesError;
   if (!entries?.length) return { skipped: true, reason: "knowledge_empty" };
 
-  const context = entries.map((entry: Record<string, unknown>) => String(entry.title) + ": " + String(entry.content)).join("\n");
   const { data: company } = await admin.from("companies").select("name").eq("id", companyId).maybeSingle();
   const companyName = String(company?.name || "nossa empresa");
   let history = "";
@@ -132,8 +163,11 @@ export async function runAiAssistant(admin: SupabaseClient, companyId: string, c
     const stage = requestedHuman ? "sales" : declined ? "closed" : positive ? "interested" : "new";
     if (!lead || !["sales", "converted"].includes(String(lead.stage))) await updateLeadStage(admin, companyId, leadContext, sourceText, stage);
   }
-  const reply = knowledgeReply(entries as KnowledgeEntry[], sourceText, assistant.handoff_message, companyName, lead?.stage)
-    || await generateGeminiReply(context, sourceText, { name: String(assistant.name || ""), personality: String(assistant.personality || ""), company: companyName }, history);
+  const persona: Persona = {
+    name: String(assistant.name || ""), personality: String(assistant.personality || ""),
+    company: companyName, handoff: String(assistant.handoff_message || "Vou encaminhar você para nossa equipe."),
+  };
+  const { reply } = await composeReply(entries as KnowledgeEntry[], sourceText, persona, history, channel, lead?.stage);
 
   if (assistant.mode !== "automatic") {
     // Keep the draft in the task so the team can copy it instead of rewriting.
