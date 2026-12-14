@@ -172,7 +172,7 @@ export default function Inbox() {
 
       <div className="grid grid-cols-1 overflow-hidden rounded-xl border border-[#282E40] bg-[#181C26] md:grid-cols-12">
         {/* Conversations */}
-        <div className="border-b border-[#282E40] md:col-span-4 md:border-b-0 md:border-r" data-testid="inbox-conversation-list">
+        <div className="border-b border-[#282E40] md:col-span-5 md:border-b-0 md:border-r lg:col-span-4" data-testid="inbox-conversation-list">
           <div className="p-4">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
@@ -231,13 +231,20 @@ export default function Inbox() {
               </button>
             ))}
             {conversations.length === 0 && (
-              <p className="px-4 py-8 text-center text-sm text-[#94A3B8]">Nenhuma conversa encontrada.</p>
+              <div className="px-5 py-10 text-center">
+                <p className="text-sm font-medium text-[#F8FAFC]">{search ? "Nenhuma conversa com esse termo" : "Nenhuma conversa ainda"}</p>
+                <p className="mt-1 text-xs leading-relaxed text-[#94A3B8]">
+                  {search
+                    ? "Tente outro nome ou @usuário."
+                    : "Os Directs aparecem aqui assim que a Meta enviar o primeiro evento. A IA responde sozinha quando estiver no modo automático."}
+                </p>
+              </div>
             )}
           </div>
         </div>
 
         {/* Chat */}
-        <div className="flex min-h-[420px] flex-col md:col-span-5 md:border-r" data-testid="inbox-chat-panel">
+        <div className={`flex min-h-[420px] flex-col md:col-span-7 ${detail ? "lg:col-span-5 lg:border-r" : "lg:col-span-8"}`} data-testid="inbox-chat-panel">
           {detail ? (
             <>
               <div className="flex items-center gap-3 border-b border-[#282E40] p-4">
@@ -310,13 +317,13 @@ export default function Inbox() {
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-[#94A3B8]">
               <MessageCircle className="h-8 w-8" />
-              <p className="text-sm">Selecione uma conversa.</p>
+              <p className="text-sm">{conversations.length ? "Selecione uma conversa para ver o histórico." : "Nenhuma conversa para exibir."}</p>
             </div>
           )}
         </div>
 
         {/* Details */}
-        <div className="space-y-5 p-4 md:col-span-3" data-testid="inbox-details-panel">
+        <div className={detail ? "space-y-5 border-t border-[#282E40] p-4 md:col-span-12 lg:col-span-3 lg:border-t-0" : "hidden"} data-testid="inbox-details-panel">
           {detail && (
             <>
               <div className="space-y-1.5">

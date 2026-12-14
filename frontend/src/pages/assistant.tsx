@@ -103,7 +103,7 @@ export default function Assistant() {
         </Card>
       </div>
 
-      <Card className="border-[#282E40] bg-[#181C26] p-5"><div className="flex items-center gap-3"><UserRound className="h-5 w-5 text-[#C5A46D]" /><div><h2 className="font-semibold text-[#F8FAFC]">Próxima etapa</h2><p className="text-sm text-[#94A3B8]">A base publicada já fica versionada por empresa. A consulta pelo modelo e a integração nos blocos de automação serão conectadas na próxima fase.</p></div></div></Card>
+      <Card className="border-[#282E40] bg-[#181C26] p-5"><div className="flex items-center gap-3"><UserRound className="h-5 w-5 text-[#C5A46D]" /><div><h2 className="font-semibold text-[#F8FAFC]">Como o assistente responde</h2><p className="text-sm text-[#94A3B8]">Usa somente a versão <strong className="font-medium text-[#F8FAFC]">publicada</strong> da base. Alterações em rascunho só valem depois de “Publicar versão”. Se uma automação já respondeu, o assistente não envia uma segunda resposta, e cada tentativa aparece em “Atividade recente” no Dashboard.</p></div></div></Card>
     </div>
   );
 }

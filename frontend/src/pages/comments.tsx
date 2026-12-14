@@ -225,7 +225,12 @@ export default function Comments() {
         {comments.length === 0 && (
           <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-[#282E40] p-12 text-center">
             <MessageSquare className="h-8 w-8 text-[#C5A46D]" />
-            <p className="text-sm text-[#94A3B8]">Nenhum comentário encontrado.</p>
+            <p className="text-sm font-medium text-[#F8FAFC]">{search || filter ? "Nenhum comentário neste filtro" : "Nenhum comentário ainda"}</p>
+            <p className="max-w-sm text-xs leading-relaxed text-[#94A3B8]">
+              {search || filter
+                ? "Mude o filtro ou o termo de busca."
+                : "Comentários dos posts chegam aqui pela Meta e passam pelas automações e pela IA antes de aparecerem."}
+            </p>
           </div>
         )}
       </div>

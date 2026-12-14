@@ -35,7 +35,7 @@ function HealthCard({ items }: { items: HealthItem[] }) {
   return (
     <Card data-testid="dashboard-health-card" className={`border bg-[#181C26] ${problems.length ? "border-[#F59E0B]/40" : "border-[#282E40]"}`}>
       <CardHeader className="pb-2">
-        <CardTitle className="text-xs font-semibold uppercase tracking-widest text-[#C5A46D]">
+        <CardTitle className="text-sm font-semibold text-[#F8FAFC]">
           Saúde da conta {problems.length ? `· ${problems.length} ponto${problems.length > 1 ? "s" : ""} de atenção` : "· tudo certo"}
         </CardTitle>
       </CardHeader>
@@ -56,20 +56,32 @@ function HealthCard({ items }: { items: HealthItem[] }) {
   );
 }
 
-function MetricCard({ label, value, icon: Icon, testid }: { label: string; value: string | number; icon: typeof Instagram; testid: string }) {
+type Tone = "default" | "warning";
+
+function MetricCard({ label, value, icon: Icon, testid, hint, tone = "default" }: { label: string; value: string | number | undefined; icon: typeof Instagram; testid: string; hint?: string; tone?: Tone }) {
+  const empty = value === undefined || value === "—";
+  const zero = value === 0 || value === "0" || value === "0 min";
+  const valueColor = tone === "warning" && !zero ? "text-[#FBBF24]" : zero || empty ? "text-[#64748B]" : "text-white";
   return (
-    <Card
-      data-testid={testid}
-      className="border-[#282E40] bg-[#181C26] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#C5A46D]/40 hover:shadow-lg hover:shadow-black/40"
-    >
-      <CardContent className="flex items-center justify-between p-5">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-[#C5A46D]">{label}</p>
-          <p className="mt-2 font-mono text-2xl font-bold text-white">{value}</p>
+    <Card data-testid={testid} className="border-[#282E40] bg-[#181C26] shadow-none">
+      <CardContent className="flex h-full flex-col gap-3 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[13px] font-medium text-[#94A3B8]">{label}</p>
+          <Icon className={`h-4 w-4 shrink-0 ${tone === "warning" && !zero ? "text-[#FBBF24]" : "text-[#64748B]"}`} aria-hidden />
         </div>
-        <Icon className="h-8 w-8 text-[#94A3B8]/50" />
+        <p className={`font-mono text-[28px] font-semibold leading-none tracking-tight tabular-nums ${valueColor}`}>{empty ? "—" : value}</p>
+        {hint && <p className="text-xs text-[#64748B]">{hint}</p>}
       </CardContent>
     </Card>
+  );
+}
+
+function SectionTitle({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <div className="flex items-end justify-between gap-3">
+      <h2 className="text-xs font-semibold uppercase tracking-widest text-[#C5A46D]">{children}</h2>
+      {action}
+    </div>
   );
 }
 
@@ -177,7 +189,16 @@ export default function Dashboard() {
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#F8FAFC] md:text-3xl" data-testid="dashboard-title">
             {activeCompany.name}
           </h1>
-          <p className="text-sm text-[#94A3B8]">{activeCompany.segment || "Sem segmento definido"}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[#94A3B8]">
+            <span>{activeCompany.segment || "Sem segmento definido"}</span>
+            {connected && connection && (
+              <>
+                <span aria-hidden className="text-[#3B4357]">•</span>
+                <ConnectionBadge state={state} testid="dashboard-connection-state" />
+                <span data-testid="dashboard-connection-account">@{connection.username}</span>
+              </>
+            )}
+          </div>
         </div>
         <Link to="/connection">
           <Button
@@ -201,39 +222,41 @@ export default function Dashboard() {
 
       {healthItems.length > 0 && <HealthCard items={healthItems} />}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4 md:gap-6">
-        <Card data-testid="dashboard-connection-card" className="border-[#282E40] bg-[#181C26] md:col-span-2 lg:col-span-2">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-xs font-semibold uppercase tracking-widest text-[#C5A46D]">
-              Status da conexão Instagram
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
+      {!connected && (
+        <Card data-testid="dashboard-connection-card" className="border-[#282E40] bg-[#181C26]">
+          <CardContent className="flex items-center gap-3 p-4">
             <ConnectionBadge state={state} testid="dashboard-connection-state" />
-            {connected && connection ? (
-              <p className="text-sm text-[#94A3B8]" data-testid="dashboard-connection-account">
-                @{connection.username} · conta {connection.account_type.toLowerCase()} · módulos:{" "}
-                {connection.enabled_features.length ? connection.enabled_features.join(", ") : "nenhum"}
-              </p>
-            ) : (
-              <p className="text-sm text-[#94A3B8]">Conecte a conta para habilitar publicação, Direct e comentários.</p>
-            )}
+            <p className="text-sm text-[#94A3B8]">Conecte a conta para habilitar publicação, Direct e comentários.</p>
           </CardContent>
         </Card>
-        <MetricCard label="Stories publicados" value={totals?.stories_published ?? "—"} icon={CheckCircle2} testid="metric-stories-published" />
-        <MetricCard label="Stories agendados" value={totals?.stories_scheduled ?? "—"} icon={CalendarClock} testid="metric-stories-scheduled" />
-        <MetricCard label="Comentários recebidos" value={totals?.comments_received ?? "—"} icon={MessageSquare} testid="metric-comments-received" />
-        <MetricCard label="Mensagens recebidas" value={totals?.messages_received ?? "—"} icon={MessageCircle} testid="metric-messages-received" />
-        <MetricCard label="Tempo médio de resposta" value={totals ? `${totals.avg_response_minutes} min` : "—"} icon={Clock} testid="metric-avg-response" />
-        <MetricCard label="Atendimentos concluídos" value={totals?.atendimentos_concluidos ?? "—"} icon={Users} testid="metric-attendances-done" />
-        <MetricCard label="Automações executadas" value={totals?.automations_executed ?? "—"} icon={Zap} testid="metric-automations" />
-        <MetricCard label="Falhas de publicação" value={totals?.stories_failed ?? "—"} icon={AlertTriangle} testid="metric-publish-failures" />
-      </div>
+      )}
+
+      <section className="space-y-3" aria-labelledby="dash-atendimento">
+        <SectionTitle><span id="dash-atendimento">Atendimento</span></SectionTitle>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          <MetricCard label="Mensagens recebidas" value={totals?.messages_received} icon={MessageCircle} testid="metric-messages-received" />
+          <MetricCard label="Comentários recebidos" value={totals?.comments_received} icon={MessageSquare} testid="metric-comments-received" />
+          <MetricCard label="Tempo médio de resposta" value={totals ? `${totals.avg_response_minutes} min` : undefined} icon={Clock} testid="metric-avg-response" />
+          <MetricCard label="Atendimentos concluídos" value={totals?.atendimentos_concluidos} icon={Users} testid="metric-attendances-done" />
+          <MetricCard label="Automações executadas" value={totals?.automations_executed} icon={Zap} testid="metric-automations" />
+        </div>
+      </section>
+
+      <section className="space-y-3" aria-labelledby="dash-stories">
+        <SectionTitle action={<Link to="/stories" className="text-xs text-[#94A3B8] hover:text-[#C5A46D]">Abrir estúdio →</Link>}>
+          <span id="dash-stories">Stories</span>
+        </SectionTitle>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+          <MetricCard label="Publicados" value={totals?.stories_published} icon={CheckCircle2} testid="metric-stories-published" />
+          <MetricCard label="Agendados" value={totals?.stories_scheduled} icon={CalendarClock} testid="metric-stories-scheduled" />
+          <MetricCard label="Falhas de publicação" value={totals?.stories_failed} icon={AlertTriangle} testid="metric-publish-failures" tone="warning" />
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 md:gap-6">
         <Card data-testid="dashboard-runs-card" className="border-[#282E40] bg-[#181C26]">
           <CardHeader className="pb-3">
-            <CardTitle className="text-xs font-semibold uppercase tracking-widest text-[#C5A46D]">
+            <CardTitle className="text-sm font-semibold text-[#F8FAFC]">
               Atividade recente das automações
             </CardTitle>
           </CardHeader>
@@ -265,7 +288,7 @@ export default function Dashboard() {
 
         <Card data-testid="dashboard-tasks-card" className="border-[#282E40] bg-[#181C26]">
           <CardHeader className="pb-3">
-            <CardTitle className="text-xs font-semibold uppercase tracking-widest text-[#C5A46D]">
+            <CardTitle className="text-sm font-semibold text-[#F8FAFC]">
               Tarefas internas
             </CardTitle>
           </CardHeader>
