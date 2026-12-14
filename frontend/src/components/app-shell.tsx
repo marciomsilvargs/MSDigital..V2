@@ -185,7 +185,7 @@ function ShellLayout() {
         </Button>
         <CompanySelector />
         <div className="ml-auto flex items-center gap-3">
-          {metaConfigured ? (
+          {!connStatus ? null : metaConfigured ? (
             <Badge data-testid="real-mode-badge" className="hidden border-[#4ADE80]/40 bg-[#142A20] text-[#86EFAC] sm:inline-flex">
               INTEGRAÇÃO ATIVA
             </Badge>

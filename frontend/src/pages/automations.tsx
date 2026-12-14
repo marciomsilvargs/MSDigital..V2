@@ -294,7 +294,7 @@ export default function Automations() {
         </Button>
       </div>
 
-      {!connected && <LockBanner onConnect={() => (window.location.href = "/connection?connect=1")} testid="automations-lock-banner" />}
+      {connStatus && !connected && <LockBanner onConnect={() => (window.location.href = "/connection?connect=1")} testid="automations-lock-banner" />}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 md:gap-6">
         {/* List */}
