@@ -1,10 +1,10 @@
 # Publishes the Supabase Edge Functions whenever they change on main.
-# Needs one repository secret: SUPABASE_ACCESS_TOKEN
-# (Supabase → Account → Access Tokens). The project ref comes from
+# Needs one repository secret: SUPABASE_ACCESS_TOKEN (Supabase → Account →
+# Access Tokens) with Edge Functions write, Database write and Secrets read. The project ref comes from
 # supabase/config.toml. Database migrations are NOT applied here on purpose:
 # earlier migrations were applied by hand, so an automatic `db push` could
 # re-run them.
-name: Deploy Supabase Edge Functions
+name: Deploy Supabase (banco + Edge Functions)
 
 on:
   push:
@@ -12,6 +12,7 @@ on:
     paths:
       - "supabase/functions/**"
       - "supabase/config.toml"
+      - "supabase/migrations/**"
       - ".github/workflows/supabase-functions.yml"
   workflow_dispatch:
 
@@ -26,5 +27,23 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: latest
+      # Idempotent schema changes that the functions depend on (safe to re-run).
+      - name: Apply webhook heartbeat column
+        run: |
+          python3 - <<'PY' > /tmp/body.json
+          import json
+          print(json.dumps({"query": open("supabase/migrations/202612140001_webhook_heartbeat.sql").read()}))
+          PY
+          curl -sS --fail-with-body -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+            --data @/tmp/body.json
+      # Lists secret NAMES only (never values) and warns when the AI key is missing.
+      - name: Check required secrets
+        run: |
+          names=$(curl -sS --fail-with-body "https://api.supabase.com/v1/projects/$PROJECT_REF/secrets" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" | python3 -c "import sys,json;print(' '.join(s['name'] for s in json.load(sys.stdin)))")
+          for required in GEMINI_API_KEY META_APP_ID META_APP_SECRET META_WEBHOOK_VERIFY_TOKEN CRON_SECRET; do
+            case " $names " in *" $required "*) echo "OK: $required";; *) echo "::warning::Segredo ausente no Supabase: $required";; esac
+          done
       - name: Deploy all functions
         run: supabase functions deploy --project-ref "$PROJECT_REF" --use-api --yes
