@@ -20,7 +20,7 @@ function knowledgeReply(entries: KnowledgeEntry[], sourceText: string, handoffMe
   if (isDecline(normalized)) return `Sem problemas! 😊 Agradecemos seu contato. Quando quiser conhecer melhor o ${companyName}, estaremos à disposição!`;
   const allPrices = entries.filter((entry) => entry.kind === "price");
   // For membership questions show membership prices only (not e.g. dinner prices).
-  const membershipPrices = allPrices.filter((entry) => /associ|plano|mensal|anual|anuidade|soci/.test(normalizeIntentText(entry.title)));
+  const membershipPrices = allPrices.filter((entry) => /associac|plano|mensal|anual|anuidade/.test(normalizeIntentText(entry.title)));
   const prices = isAssociationIntent(sourceText) && membershipPrices.length ? membershipPrices : allPrices;
   const benefits = entries.filter((entry) => /beneficio|estrutura|vantagem/.test(normalizeIntentText(entry.title + " " + entry.content)));
   const asksPrice = /\b(valor|valores|preco|precos|mensalidade|quanto custa|custa)\b/.test(normalized);
