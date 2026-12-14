@@ -12,6 +12,7 @@ on:
     paths:
       - "supabase/functions/**"
       - "supabase/config.toml"
+      - ".github/workflows/supabase-functions.yml"
   workflow_dispatch:
 
 jobs:
@@ -26,4 +27,4 @@ jobs:
         with:
           version: latest
       - name: Deploy all functions
-        run: supabase functions deploy --project-ref "$PROJECT_REF" --use-api
+        run: supabase functions deploy --project-ref "$PROJECT_REF" --use-api --yes
