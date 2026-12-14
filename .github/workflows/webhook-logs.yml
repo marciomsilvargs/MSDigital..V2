@@ -25,6 +25,8 @@ jobs:
               --data-urlencode "sql=$1" --data-urlencode "iso_timestamp_start=$start" --data-urlencode "iso_timestamp_end=$end" \
               | python3 -c "import sys,json; d=json.load(sys.stdin); rows=d.get('result') or []; print(d.get('error') or ''); [print(r) for r in rows]"
           }
+          echo "=== Controle: últimas chamadas a qualquer função ==="
+          q "select datetime(timestamp) as t, event_message from function_edge_logs order by timestamp desc limit 8"
           echo "=== Chamadas HTTP ao instagram-webhook ==="
           q "select datetime(timestamp) as t, event_message from function_edge_logs where event_message like '%instagram-webhook%' order by timestamp desc limit 50"
           echo "=== Logs do console com 'webhook' ==="
