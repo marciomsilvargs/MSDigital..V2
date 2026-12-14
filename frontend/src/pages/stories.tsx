@@ -796,7 +796,7 @@ export default function Stories() {
                   <p className="text-xs font-semibold text-[#F8FAFC]">{format(day, "dd")}</p>
                   {storiesOfDay(day).length > 0 && (
                     <span className="mt-0.5 block rounded bg-[#222838] px-1 text-[10px] text-[#E9D2A8]">
-                      {storiesOfDay(day).length} story{storiesOfDay(day).length > 1 ? "s" : ""}
+                      {storiesOfDay(day).length} {storiesOfDay(day).length > 1 ? "stories" : "story"}
                     </span>
                   )}
                 </button>
@@ -815,7 +815,7 @@ export default function Stories() {
                   <Input value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} placeholder="Buscar legenda ou data" aria-label="Buscar agendamentos" className="h-8 w-44 border-[#282E40] bg-[#181C26] text-xs text-[#F8FAFC]" />
                   <select value={historyTimeFilter} onChange={(event) => setHistoryTimeFilter(event.target.value)} aria-label="Filtrar por horário" className="h-8 rounded-md border border-[#282E40] bg-[#181C26] px-2 text-xs text-[#F8FAFC]">
                     <option value="all">Todos os horários</option>
-                    {historyTimeOptions.map((time) => <option key={time} value={time}>{time} ({scheduledCountByTime(time)} agendados)</option>)}
+                    {historyTimeOptions.filter((time) => scheduledCountByTime(time) > 0).map((time) => <option key={time} value={time}>{time} ({scheduledCountByTime(time)} agendado{scheduledCountByTime(time) === 1 ? "" : "s"})</option>)}
                   </select>
                   {(["all", "scheduled", "published", "canceled", "failed"] as const).map((filter) => (
                     <Button key={filter} type="button" size="sm" variant={historyFilter === filter ? "secondary" : "ghost"} onClick={() => setHistoryFilter(filter)} className="h-8 px-2 text-xs">
@@ -851,7 +851,7 @@ export default function Stories() {
                 return (
                   <details key={month} open={historyGroupEntries[0]?.[0] === month} className="rounded-xl border border-[#282E40] bg-[#10131B]">
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 marker:hidden">
-                      <span className="flex items-center gap-2 text-sm font-semibold capitalize text-[#F8FAFC]"><span className="text-[#C5A46D]">▾</span>{monthLabel}<span className="text-xs font-normal text-[#64748B]">{groupStories.length} story{groupStories.length === 1 ? "" : "s"}</span></span>
+                      <span className="flex items-center gap-2 text-sm font-semibold capitalize text-[#F8FAFC]"><span className="text-[#C5A46D]">▾</span>{monthLabel}<span className="text-xs font-normal text-[#64748B]">{groupStories.length} {groupStories.length === 1 ? "story" : "stories"}</span></span>
                       {groupSelectable.length > 0 && <Button type="button" size="sm" variant="ghost" onClick={(event) => { event.preventDefault(); toggleGroupSelection(groupStories); }} className="h-7 px-2 text-xs text-[#E9D2A8]">{groupSelected ? "Desmarcar mês" : "Selecionar mês"}</Button>}
                     </summary>
                     <div className="space-y-3 border-t border-[#282E40] p-3">{groupStories.map(renderHistoryRow)}</div>

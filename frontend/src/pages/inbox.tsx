@@ -51,11 +51,15 @@ export default function Inbox() {
     queryKey: companyKey(companyId, "conversations", search),
     queryFn: () => apiGet<Conversation[]>(`/companies/${companyId}/conversations?q=${encodeURIComponent(search)}`),
     enabled: !!companyId,
+    // New Directs and automatic replies arrive from the webhook; poll so the
+    // list updates without reloading the page.
+    refetchInterval: 15_000,
   });
   const { data: detail } = useQuery({
     queryKey: companyKey(companyId, "conversation", activeId),
     queryFn: () => apiGet<ConversationDetail>(`/companies/${companyId}/conversations/${activeId}`),
     enabled: !!companyId && !!activeId,
+    refetchInterval: 10_000,
   });
   const { data: connStatus } = useQuery({
     queryKey: companyKey(companyId, "connection"),

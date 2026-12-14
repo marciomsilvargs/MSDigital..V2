@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { CalendarClock, Loader2, Lock, MessageCircle, Workflow } from "lucide-react";
@@ -20,6 +20,10 @@ const HIGHLIGHTS = [
 
 export default function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const requested = (location.state as { from?: string } | null)?.from;
+  // Only internal paths, never back to the login screen itself.
+  const destination = requested && requested.startsWith("/") && !requested.startsWith("//") && requested !== "/" ? requested : "/dashboard";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
@@ -40,7 +44,7 @@ export default function Login() {
     },
     onSuccess: async () => {
       await beginSession();
-      navigate("/dashboard", { replace: true });
+      navigate(destination, { replace: true });
     },
     onError: (error) => {
       if (!isSupabaseConfigured) {
@@ -71,7 +75,7 @@ export default function Login() {
       {/* Brand panel */}
       <div className="relative hidden overflow-hidden lg:block">
         <img
-          src="https://images.unsplash.com/photo-1522071820081-009f0129c71c?crop=entropy&cs=srgb&fm=jpg&q=85"
+          src="https://images.unsplash.com/photo-1522071820081-009f0129c71c?crop=entropy&cs=srgb&auto=format&fit=crop&w=1200&q=70"
           alt="Equipe de marketing da agência colaborando"
           className="absolute inset-0 h-full w-full object-cover opacity-40"
         />

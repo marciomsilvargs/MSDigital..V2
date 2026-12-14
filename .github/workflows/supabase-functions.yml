@@ -1,0 +1,29 @@
+# Publishes the Supabase Edge Functions whenever they change on main.
+# Needs one repository secret: SUPABASE_ACCESS_TOKEN
+# (Supabase → Account → Access Tokens). The project ref comes from
+# supabase/config.toml. Database migrations are NOT applied here on purpose:
+# earlier migrations were applied by hand, so an automatic `db push` could
+# re-run them.
+name: Deploy Supabase Edge Functions
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/functions/**"
+      - "supabase/config.toml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: kutyuudkvehbauhgjkat
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Deploy all functions
+        run: supabase functions deploy --project-ref "$PROJECT_REF" --use-api

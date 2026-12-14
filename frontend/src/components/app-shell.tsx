@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Suspense, useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import {
@@ -136,7 +136,14 @@ function ShellLayout() {
   const { activeCompany } = useCompanies();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { data: me } = useQuery({ queryKey: ["me"], queryFn: getCurrentUser });
+  // Same staleTime as RequireAuth so the shell reuses its result instead of
+  // fetching the user and profile again on every mount.
+  const { data: me } = useQuery({ queryKey: ["me"], queryFn: getCurrentUser, staleTime: 60_000 });
+  const location = useLocation();
+  useEffect(() => {
+    const page = NAV.find((item) => location.pathname.startsWith(item.to))?.label;
+    document.title = [page, activeCompany?.name, "MS Studio Digital"].filter(Boolean).join(" · ");
+  }, [location.pathname, activeCompany?.name]);
   const { data: connStatus } = useQuery({
     queryKey: companyKey(activeCompany?.id, "connection"),
     queryFn: () => apiGet<ConnectionStatus>(`/companies/${activeCompany!.id}/connection`),
@@ -231,7 +238,9 @@ function ShellLayout() {
           transition={{ duration: 0.25 }}
           className="mx-auto max-w-[1440px] p-4 md:p-6"
         >
-          <Outlet />
+          <Suspense fallback={<div className="h-40 animate-pulse rounded-xl bg-[#181C26]" />}>
+            <Outlet />
+          </Suspense>
         </motion.div>
       </main>
     </div>

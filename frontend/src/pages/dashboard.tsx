@@ -14,11 +14,47 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { apiGet } from "@/lib/api";
+import { requireSupabase } from "@/lib/supabase";
 import { companyKey, useCompanies } from "@/lib/company-context";
 import type { AutomationRun, ConnectionStatus, ReportSummary, Task } from "@/lib/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ConnectionBadge, LockBanner } from "@/components/connection-bits";
+
+type HealthItem = { ok: boolean; title: string; detail: string; to: string };
+
+function daysSince(iso: string | null | undefined) {
+  if (!iso) return null;
+  return Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
+}
+
+// Things that silently stop working: Meta events not arriving and Stories
+// that stopped being scheduled. Shown first so the agency notices in time.
+function HealthCard({ items }: { items: HealthItem[] }) {
+  const problems = items.filter((item) => !item.ok);
+  return (
+    <Card data-testid="dashboard-health-card" className={`border bg-[#181C26] ${problems.length ? "border-[#F59E0B]/40" : "border-[#282E40]"}`}>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-xs font-semibold uppercase tracking-widest text-[#C5A46D]">
+          Saúde da conta {problems.length ? `· ${problems.length} ponto${problems.length > 1 ? "s" : ""} de atenção` : "· tudo certo"}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        {items.map((item) => (
+          <Link key={item.title} to={item.to} className="flex items-start gap-3 rounded-lg border border-[#282E40] bg-[#10131B] p-3 hover:border-[#C5A46D]/40">
+            {item.ok
+              ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#4ADE80]" />
+              : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]" />}
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-[#F8FAFC]">{item.title}</p>
+              <p className="text-xs text-[#94A3B8]">{item.detail}</p>
+            </div>
+          </Link>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
 
 function MetricCard({ label, value, icon: Icon, testid }: { label: string; value: string | number; icon: typeof Instagram; testid: string }) {
   return (
@@ -62,6 +98,21 @@ export default function Dashboard() {
     enabled: !!companyId,
   });
 
+  const { data: storyPulse } = useQuery({
+    queryKey: companyKey(companyId, "story-pulse"),
+    queryFn: async () => {
+      const client = requireSupabase();
+      const [last, next] = await Promise.all([
+        client.from("stories").select("published_at").eq("company_id", companyId!).eq("status", "published")
+          .order("published_at", { ascending: false }).limit(1).maybeSingle(),
+        client.from("stories").select("schedule_at").eq("company_id", companyId!).eq("status", "scheduled")
+          .gte("schedule_at", new Date().toISOString()).order("schedule_at").limit(1).maybeSingle(),
+      ]);
+      return { lastPublished: (last.data?.published_at as string | undefined) ?? null, nextScheduled: (next.data?.schedule_at as string | undefined) ?? null };
+    },
+    enabled: !!companyId,
+  });
+
   if (companiesLoading) {
     return <div className="h-40 animate-pulse rounded-xl bg-[#181C26]" />;
   }
@@ -89,6 +140,34 @@ export default function Dashboard() {
   const state = connection?.state ?? "not_connected";
   const totals = report?.totals;
   const connected = state === "connected" || state === "partially_connected";
+  const webhookDays = daysSince(connection?.last_webhook_at);
+  const storyDays = daysSince(storyPulse?.lastPublished);
+  const healthItems: HealthItem[] = connected ? [
+    {
+      ok: webhookDays !== null && webhookDays < 2,
+      title: "Eventos da Meta",
+      detail: webhookDays === null
+        ? "Nenhum comentário ou Direct recebido ainda. Verifique o acesso avançado do app na Meta."
+        : webhookDays === 0 ? "Recebendo normalmente (hoje)." : `Último evento há ${webhookDays} dia${webhookDays > 1 ? "s" : ""}.`,
+      to: "/connection",
+    },
+    {
+      ok: !!storyPulse?.nextScheduled || (storyDays !== null && storyDays < 2),
+      title: "Stories",
+      detail: storyPulse?.nextScheduled
+        ? `Próximo agendado para ${new Date(storyPulse.nextScheduled).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.`
+        : storyDays === null ? "Nenhum Story publicado ainda." : `Nenhum agendado · último publicado há ${storyDays} dia${storyDays === 1 ? "" : "s"}.`,
+      to: "/stories",
+    },
+    {
+      ok: !connection?.token_expires_at || daysSince(connection.token_expires_at)! < -7,
+      title: "Acesso à conta",
+      detail: connection?.token_expires_at
+        ? `Autorização válida até ${new Date(connection.token_expires_at).toLocaleDateString("pt-BR")}.`
+        : "Sem data de expiração registrada.",
+      to: "/connection",
+    },
+  ] : [];
 
   return (
     <div className="space-y-6">
@@ -119,6 +198,8 @@ export default function Dashboard() {
           }}
         />
       )}
+
+      {healthItems.length > 0 && <HealthCard items={healthItems} />}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4 md:gap-6">
         <Card data-testid="dashboard-connection-card" className="border-[#282E40] bg-[#181C26] md:col-span-2 lg:col-span-2">
