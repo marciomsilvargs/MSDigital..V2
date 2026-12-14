@@ -455,7 +455,10 @@ async function request<T>(method: string, path: string, body?: Body | null): Pro
 
   // Per-company AI assistant and versioned knowledge base.
   if (parts[2] === "assistant" && parts[3] === "preview" && method === "POST") {
-    return await edge<T>("assistant-preview", { company_id: companyId, version_id: payload.version_id, question: payload.question, history: payload.history ?? "" });
+    return await edge<T>("assistant-preview", { company_id: companyId, version_id: payload.version_id, question: payload.question, history: payload.history ?? "", channel: payload.channel ?? "message" });
+  }
+  if (parts[2] === "assistant" && parts[3] === "generate" && method === "POST") {
+    return await edge<T>("assistant-generate", { ...payload, company_id: companyId });
   }
   if (parts[2] === "assistant") {
     if (parts.length === 3 && method === "GET") {

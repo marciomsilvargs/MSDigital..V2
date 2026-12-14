@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Bot, Check, Pencil, Plus, Save, Sparkles, Trash2, Upload, UserRound, X } from "lucide-react";
+import { BookOpen, Bot, Check, Loader2, Pencil, Wand2, Plus, Save, Sparkles, Trash2, Upload, UserRound, X } from "lucide-react";
 import AssistantTester from "@/components/assistant-tester";
+import KnowledgeGenerator, { type DraftEntry } from "@/components/knowledge-generator";
 import { toast } from "sonner";
 import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from "@/lib/api";
 import { companyKey, useCompanies } from "@/lib/company-context";
@@ -60,6 +61,18 @@ export default function Assistant() {
       apiPatch<KnowledgeEntry>(`/companies/${companyId}/assistant/entries/${entry.id}`, { kind: entry.kind, title: entry.title.trim(), content: entry.content.trim() }),
     onSuccess: () => { invalidate(); setEditing(null); toast.success("Conhecimento atualizado no rascunho."); }, onError: errorToast,
   });
+  const improveMutation = useMutation({
+    mutationFn: (entry: { title: string; content: string }) =>
+      apiPost<{ content: string }>(`/companies/${companyId}/assistant/generate`, { mode: "improve", title: entry.title, content: entry.content, version_id: workspace?.version.id }),
+    onSuccess: (data) => { setEditing((current) => (current ? { ...current, content: data.content } : current)); toast.success("Texto melhorado. Revise e salve."); },
+    onError: errorToast,
+  });
+  async function addDrafts(drafts: DraftEntry[]) {
+    for (const draft of drafts) {
+      await apiPost<KnowledgeEntry>(`/companies/${companyId}/assistant/entries`, { kind: draft.kind, title: draft.title.trim(), content: draft.content.trim() });
+    }
+    invalidate();
+  }
   const publishMutation = useMutation({
     mutationFn: () => apiPost<Workspace>(`/companies/${companyId}/assistant/publish`),
     onSuccess: () => { invalidate(); toast.success("Nova versão publicada e ativada para a empresa."); }, onError: errorToast,
@@ -108,13 +121,17 @@ export default function Assistant() {
 
         <Card className="space-y-5 border-[#282E40] bg-[#181C26] p-5 lg:col-span-7">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div className="flex items-center gap-3"><BookOpen className="h-5 w-5 text-[#C5A46D]" /><div><h2 className="font-semibold text-[#F8FAFC]">Base de conhecimento</h2><p className="text-xs text-[#94A3B8]">Rascunho v{workspace.version.version_number} · {workspace.entries.length} itens cadastrados</p></div></div><Button onClick={() => publishMutation.mutate()} disabled={publishMutation.isPending || workspace.entries.length === 0} className="bg-[#C5A46D] font-semibold text-[#10131B] hover:bg-[#D8B77E]"><Check className="h-4 w-4" /> Publicar versão</Button></div>
+          <KnowledgeGenerator companyId={activeCompany.id} versionId={workspace.version.id} onAdd={addDrafts} />
           <div className="grid gap-3 rounded-lg border border-dashed border-[#3A4052] bg-[#10131B] p-4 sm:grid-cols-[180px_1fr]"><select value={newEntry.kind} onChange={(e) => setNewEntry((v) => ({ ...v, kind: e.target.value as KnowledgeEntryKind }))} className="h-10 rounded-md border border-[#282E40] bg-[#181C26] px-3 text-sm text-[#F8FAFC]">{kinds.map((kind) => <option key={kind.value} value={kind.value}>{kind.label}</option>)}</select><Input value={newEntry.title} onChange={(e) => setNewEntry((v) => ({ ...v, title: e.target.value }))} placeholder="Título (ex.: Horário da linha de tiro)" className="border-[#282E40] bg-[#181C26] text-[#F8FAFC]" /><Textarea value={newEntry.content} onChange={(e) => setNewEntry((v) => ({ ...v, content: e.target.value }))} placeholder="Informação que o assistente poderá consultar…" className="min-h-20 border-[#282E40] bg-[#181C26] text-[#F8FAFC] sm:col-span-2" /><Button onClick={() => addMutation.mutate()} disabled={!newEntry.title.trim() || !newEntry.content.trim() || addMutation.isPending} className="bg-[#202534] text-[#F8FAFC] hover:bg-[#2A3144] sm:col-span-2"><Plus className="h-4 w-4" /> Adicionar conhecimento</Button></div>
           <div className="space-y-3">{workspace.entries.map((entry) => editing?.id === entry.id ? (
             <div key={entry.id} className="grid gap-2 rounded-lg border border-[#C5A46D]/40 bg-[#10131B] p-3 sm:grid-cols-[160px_1fr]">
               <select value={editing.kind} onChange={(e) => setEditing({ ...editing, kind: e.target.value as KnowledgeEntryKind })} aria-label="Tipo" className="h-9 rounded-md border border-[#282E40] bg-[#181C26] px-2 text-sm text-[#F8FAFC]">{kinds.map((kind) => <option key={kind.value} value={kind.value}>{kind.label}</option>)}</select>
               <Input value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} aria-label="Título" className="h-9 border-[#282E40] bg-[#181C26] text-[#F8FAFC]" />
               <Textarea value={editing.content} onChange={(e) => setEditing({ ...editing, content: e.target.value })} aria-label="Conteúdo" className="min-h-24 border-[#282E40] bg-[#181C26] text-[#F8FAFC] sm:col-span-2" />
-              <div className="flex justify-end gap-2 sm:col-span-2">
+              <div className="flex flex-wrap justify-end gap-2 sm:col-span-2">
+                <Button size="sm" variant="outline" onClick={() => improveMutation.mutate(editing)} disabled={improveMutation.isPending || (!editing.title.trim() && !editing.content.trim())} className="mr-auto border-[#C5A46D]/40 bg-transparent text-[#E9D2A8] hover:bg-[#2A2317]">
+                  {improveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />} Melhorar com IA
+                </Button>
                 <Button size="sm" variant="ghost" onClick={() => setEditing(null)} className="text-[#94A3B8]"><X className="h-4 w-4" /> Cancelar</Button>
                 <Button size="sm" onClick={() => editMutation.mutate(editing)} disabled={!editing.title.trim() || !editing.content.trim() || editMutation.isPending} className="bg-[#C5A46D] font-semibold text-[#10131B] hover:bg-[#D8B77E]"><Check className="h-4 w-4" /> Salvar</Button>
               </div>

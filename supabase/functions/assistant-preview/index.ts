@@ -14,6 +14,7 @@ Deno.serve(async (req) => {
     const history = String(body.history || "").slice(0, 4000);
     if (!question) return json({ detail: "Digite uma pergunta para testar." }, 400);
     const { admin } = await requireMember(req, companyId);
-    return json(await previewAiReply(admin, companyId, versionId, question, history));
+    const channel = body.channel === "comment" ? "comment" : "message";
+    return json(await previewAiReply(admin, companyId, versionId, question, history, channel));
   } catch (error) { return handleError(error); }
 });
