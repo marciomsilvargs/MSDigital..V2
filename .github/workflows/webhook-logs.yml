@@ -23,7 +23,7 @@ jobs:
             curl -sS -G "https://api.supabase.com/v1/projects/$PROJECT_REF/analytics/endpoints/logs.all" \
               -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
               --data-urlencode "sql=$1" --data-urlencode "iso_timestamp_start=$start" --data-urlencode "iso_timestamp_end=$end" \
-              | python3 -c "import sys,json; d=json.load(sys.stdin); rows=d.get('result') or []; print(d.get('error') or ''); [print(r) for r in rows]"
+              -w "\nHTTP %{http_code}\n" | head -c 3000; echo
           }
           echo "=== Controle: últimas chamadas a qualquer função ==="
           q "select datetime(timestamp) as t, event_message from function_edge_logs order by timestamp desc limit 8"
