@@ -168,7 +168,7 @@ export default function Inbox() {
         </div>
       </div>
 
-      {!connected && <LockBanner onConnect={() => (window.location.href = "/connection?connect=1")} testid="inbox-lock-banner" />}
+      {connStatus && !connected && <LockBanner onConnect={() => (window.location.href = "/connection?connect=1")} testid="inbox-lock-banner" />}
 
       <div className="grid grid-cols-1 overflow-hidden rounded-xl border border-[#282E40] bg-[#181C26] md:grid-cols-12">
         {/* Conversations */}

@@ -211,7 +211,7 @@ export default function Dashboard() {
         </Link>
       </div>
 
-      {!connected && (
+      {connStatus && !connected && (
         <LockBanner
           testid="dashboard-lock-banner"
           onConnect={() => {
@@ -222,7 +222,7 @@ export default function Dashboard() {
 
       {healthItems.length > 0 && <HealthCard items={healthItems} />}
 
-      {!connected && (
+      {connStatus && !connected && (
         <Card data-testid="dashboard-connection-card" className="border-[#282E40] bg-[#181C26]">
           <CardContent className="flex items-center gap-3 p-4">
             <ConnectionBadge state={state} testid="dashboard-connection-state" />

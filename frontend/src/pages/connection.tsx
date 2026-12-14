@@ -28,16 +28,6 @@ import {
   SourceBadge,
 } from "@/components/connection-bits";
 
-const ALL_STATES: ConnectionState[] = [
-  "not_connected",
-  "awaiting_auth",
-  "connecting",
-  "connected",
-  "partially_connected",
-  "insufficient_permissions",
-  "session_expired",
-  "connection_error",
-];
 
 function actionButton(state: ConnectionState): { label: string; testid: string } | null {
   switch (state) {
@@ -170,7 +160,10 @@ export default function ConnectionPage() {
           Conexão Instagram — {activeCompany.name}
         </h1>
         <p className="mt-1 text-sm text-[#94A3B8]">
-          Fluxo oficial Instagram API with Instagram Login. Nenhum token ou segredo trafega pelo navegador.
+          {connection?.login_flow === "facebook_login"
+            ? "API oficial do Instagram via Login do Facebook (Página vinculada)."
+            : "API oficial do Instagram via Login do Instagram."}{" "}
+          Nenhum token ou segredo trafega pelo navegador.
         </p>
       </div>
 
@@ -262,15 +255,6 @@ export default function ConnectionPage() {
                   >
                     <RefreshCw className="h-4 w-4" /> Sincronizar
                   </Button>
-                  <Button
-                    data-testid="connection-action-verify-secondary"
-                    variant="outline"
-                    onClick={() => verifyMutation.mutate()}
-                    disabled={verifyMutation.isPending}
-                    className="border-[#282E40] bg-[#10131B] text-[#F8FAFC] hover:border-[#C5A46D]/40 hover:bg-[#202534]"
-                  >
-                    <RefreshCw className="h-4 w-4" /> Verificar
-                  </Button>
                 </>
               )}
               {connection && connection.source && (
@@ -340,20 +324,6 @@ export default function ConnectionPage() {
           </CardContent>
         </Card>
       </div>
-
-      {/* Legend */}
-      <Card className="border-[#282E40] bg-[#181C26]" data-testid="connection-legend">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-xs font-semibold uppercase tracking-widest text-[#C5A46D]">
-            Estados possíveis da conexão
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          {ALL_STATES.map((s) => (
-            <ConnectionBadge key={s} state={s} testid={`connection-legend-${s}`} />
-          ))}
-        </CardContent>
-      </Card>
 
       <Dialog open={!!pendingId} onOpenChange={(open) => !open && setPendingId("")}>
         <DialogContent role="dialog" data-testid="pick-account-dialog" className="max-h-[92svh] overflow-y-auto border-[#2E364D] bg-[#1E2330]">

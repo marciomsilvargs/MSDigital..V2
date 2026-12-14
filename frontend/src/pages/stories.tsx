@@ -451,7 +451,7 @@ export default function Stories() {
         </p>
       </div>
 
-      {!connected && <LockBanner onConnect={() => (window.location.href = "/connection?connect=1")} testid="stories-lock-banner" />}
+      {connStatus && !connected && <LockBanner onConnect={() => (window.location.href = "/connection?connect=1")} testid="stories-lock-banner" />}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Library */}

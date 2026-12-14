@@ -102,7 +102,7 @@ export default function Comments() {
         </div>
       </div>
 
-      {!connected && <LockBanner onConnect={() => (window.location.href = "/connection?connect=1")} testid="comments-lock-banner" />}
+      {connStatus && !connected && <LockBanner onConnect={() => (window.location.href = "/connection?connect=1")} testid="comments-lock-banner" />}
 
       <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
         <div className="flex flex-wrap gap-2" data-testid="comments-filter-pills">
