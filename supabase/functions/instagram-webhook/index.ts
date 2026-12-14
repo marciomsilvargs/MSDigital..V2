@@ -99,6 +99,26 @@ async function saveInboundMessage(admin: ReturnType<typeof clients>["admin"], co
   return { conversationId: conversation.id, message };
 }
 
+// Diagnostic trail of every delivery (no message text). Never blocks the webhook.
+async function recordDelivery(raw: Uint8Array, signatureOk: boolean) {
+  try {
+    const { admin } = clients();
+    let body: Record<string, any> = {};
+    try { body = JSON.parse(new TextDecoder().decode(raw)); } catch { /* keep empty */ }
+    const entries: Record<string, any>[] = Array.isArray(body.entry) ? body.entry : [];
+    const entryIds = entries.map((entry) => String(entry.id || "")).filter(Boolean);
+    const fields = [...new Set(entries.flatMap((entry) => [
+      ...(entry.changes || []).map((change: Record<string, any>) => String(change.field || "")),
+      ...((entry.messaging || []).length ? ["messaging"] : []),
+    ]).filter(Boolean))];
+    let companyId: string | null = null;
+    if (signatureOk && entryIds[0]) companyId = (await findCompanyForEntry(admin, entryIds[0]))?.company_id ?? null;
+    await admin.from("webhook_deliveries").insert({
+      signature_ok: signatureOk, object: String(body.object || ""), entry_ids: entryIds, fields, company_id: companyId,
+    });
+  } catch (error) { console.error("Could not record webhook delivery", error); }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "GET") {
     const url = new URL(req.url);
@@ -111,7 +131,9 @@ Deno.serve(async (req) => {
   }
   if (req.method !== "POST") return json({ detail: "Método não permitido." }, 405);
   const raw = new Uint8Array(await req.arrayBuffer());
-  if (!await verifySignature(raw, req.headers.get("x-hub-signature-256"))) {
+  const signatureOk = await verifySignature(raw, req.headers.get("x-hub-signature-256"));
+  await recordDelivery(raw, signatureOk);
+  if (!signatureOk) {
     // Most common cause: the app secret saved in Supabase is not the one of
     // the Meta app that sends the webhook (Instagram app secret vs Facebook app secret).
     console.warn("Instagram webhook rejected: invalid signature");

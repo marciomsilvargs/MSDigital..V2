@@ -325,6 +325,38 @@ export default function ConnectionPage() {
         </Card>
       </div>
 
+      {connection && (
+        <Card className="border-[#282E40] bg-[#181C26]" data-testid="connection-deliveries">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold text-[#F8FAFC]">Eventos recebidos da Meta</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {(status?.recent_deliveries ?? []).length === 0 ? (
+              <p className="text-sm leading-relaxed text-[#94A3B8]">
+                A Meta ainda não enviou nenhum evento para o sistema. Enquanto o app não tiver acesso avançado aprovado,
+                só chegam mensagens e comentários de pessoas com função no app da Meta.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[#282E40]">
+                {(status?.recent_deliveries ?? []).map((item) => (
+                  <li key={item.received_at + item.fields.join()} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+                    <span className="font-mono text-xs text-[#94A3B8]">{format(new Date(item.received_at), "dd/MM HH:mm:ss")}</span>
+                    <span className="text-[#F8FAFC]">{item.fields.length ? item.fields.join(", ") : item.object || "evento"}</span>
+                    {!item.signature_ok ? (
+                      <span className="text-xs text-[#F87171]">assinatura inválida: confira o App Secret no Supabase</span>
+                    ) : item.matched ? (
+                      <span className="text-xs text-[#4ADE80]">processado</span>
+                    ) : (
+                      <span className="text-xs text-[#FBBF24]">conta não vinculada a esta empresa</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       <Dialog open={!!pendingId} onOpenChange={(open) => !open && setPendingId("")}>
         <DialogContent role="dialog" data-testid="pick-account-dialog" className="max-h-[92svh] overflow-y-auto border-[#2E364D] bg-[#1E2330]">
           <DialogHeader>

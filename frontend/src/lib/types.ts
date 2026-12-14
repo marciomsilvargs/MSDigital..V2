@@ -60,6 +60,15 @@ export interface ConnectionStatus {
   required_scopes: string[];
   instagram_login_available: boolean;
   facebook_login_available: boolean;
+  recent_deliveries?: WebhookDelivery[];
+}
+
+export interface WebhookDelivery {
+  received_at: string;
+  signature_ok: boolean;
+  object: string;
+  fields: string[];
+  matched: boolean;
 }
 
 export interface ConnectStartOut extends ConnectionStatus {
