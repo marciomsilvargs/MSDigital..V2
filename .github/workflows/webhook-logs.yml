@@ -1,0 +1,31 @@
+# Prints the last 24h of instagram-webhook HTTP calls and console lines.
+# Trigger: change .github/diagnostics/webhook-logs.trigger (or run manually).
+name: Diagnóstico do webhook
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/diagnostics/webhook-logs.trigger"]
+  workflow_dispatch:
+
+jobs:
+  logs:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: kutyuudkvehbauhgjkat
+    steps:
+      - name: Edge function logs (24h)
+        run: |
+          start=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          end=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          q() {
+            curl -sS -G "https://api.supabase.com/v1/projects/$PROJECT_REF/analytics/endpoints/logs.all" \
+              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+              --data-urlencode "sql=$1" --data-urlencode "iso_timestamp_start=$start" --data-urlencode "iso_timestamp_end=$end" \
+              | python3 -c "import sys,json; d=json.load(sys.stdin); rows=d.get('result') or []; print(d.get('error') or ''); [print(r) for r in rows]"
+          }
+          echo "=== Chamadas HTTP ao instagram-webhook ==="
+          q "select datetime(timestamp) as t, event_message from function_edge_logs where event_message like '%instagram-webhook%' order by timestamp desc limit 50"
+          echo "=== Logs do console com 'webhook' ==="
+          q "select datetime(timestamp) as t, event_message from function_logs where lower(event_message) like '%webhook%' or lower(event_message) like '%ai assistant%' order by timestamp desc limit 50"
