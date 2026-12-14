@@ -415,7 +415,7 @@ async function request<T>(method: string, path: string, body?: Body | null): Pro
     if (parts.length === 4 && method === "PATCH") {
       const current = await result<Row>(db().from("conversations").select("*").eq("id", conversationId).eq("company_id", companyId).single());
       const updates: Body = {};
-      for (const k of ["status", "assignee"] as const) if (payload[k] !== undefined) updates[k] = payload[k];
+      for (const k of ["status", "assignee", "ai_paused_until"] as const) if (payload[k] !== undefined) updates[k] = payload[k];
       if (payload.add_tag) updates.tags = [...new Set([...(current.tags ?? []), payload.add_tag])];
       if (payload.remove_tag) updates.tags = (updates.tags ?? current.tags ?? []).filter((tag: string) => tag !== payload.remove_tag);
       if (payload.note) {
@@ -454,6 +454,9 @@ async function request<T>(method: string, path: string, body?: Body | null): Pro
   if (parts[2] === "tasks" && parts[3] && method === "PATCH") return await updateRow("tasks", parts[3], payload, companyId) as T;
 
   // Per-company AI assistant and versioned knowledge base.
+  if (parts[2] === "assistant" && parts[3] === "preview" && method === "POST") {
+    return await edge<T>("assistant-preview", { company_id: companyId, version_id: payload.version_id, question: payload.question, history: payload.history ?? "" });
+  }
   if (parts[2] === "assistant") {
     if (parts.length === 3 && method === "GET") {
       const workspace = await ensureAiWorkspace(companyId);

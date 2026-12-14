@@ -163,6 +163,7 @@ export interface Conversation {
   unread: number;
   last_message_at: string;
   created_at: string;
+  ai_paused_until?: string | null;
 }
 
 export interface ConversationDetail extends Conversation {
