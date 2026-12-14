@@ -18,7 +18,10 @@ function knowledgeReply(entries: KnowledgeEntry[], sourceText: string, handoffMe
   const normalized = normalizeIntentText(sourceText);
   if (wantsHuman(normalized)) return handoffMessage;
   if (isDecline(normalized)) return `Sem problemas! 😊 Agradecemos seu contato. Quando quiser conhecer melhor o ${companyName}, estaremos à disposição!`;
-  const prices = entries.filter((entry) => entry.kind === "price");
+  const allPrices = entries.filter((entry) => entry.kind === "price");
+  // For membership questions show membership prices only (not e.g. dinner prices).
+  const membershipPrices = allPrices.filter((entry) => /associ|plano|mensal|anual|anuidade|soci/.test(normalizeIntentText(entry.title)));
+  const prices = isAssociationIntent(sourceText) && membershipPrices.length ? membershipPrices : allPrices;
   const benefits = entries.filter((entry) => /beneficio|estrutura|vantagem/.test(normalizeIntentText(entry.title + " " + entry.content)));
   const asksPrice = /\b(valor|valores|preco|precos|mensalidade|quanto custa|custa)\b/.test(normalized);
   const asksBenefits = /\b(beneficio|beneficios|vantagem|estrutura)\b/.test(normalized);
@@ -40,19 +43,22 @@ function knowledgeReply(entries: KnowledgeEntry[], sourceText: string, handoffMe
 async function generateGeminiReply(context: string, question: string, persona: { name: string; personality: string; company: string }, history: string): Promise<string> {
   const apiKey = Deno.env.get("GEMINI_API_KEY") || "";
   if (!apiKey) throw new Error("GEMINI_API_KEY não configurada no Supabase.");
-  const model = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
+  const model = Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
   const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(apiKey);
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
+  const payload = {
       systemInstruction: { parts: [{ text: `Você é ${persona.name || "o assistente"}, atendente da empresa ${persona.company} no Instagram.${persona.personality ? " Estilo: " + persona.personality + "." : ""} ` + " Responda em português do Brasil, de forma curta, educada e objetiva. Use somente as informações da base abaixo. Para dúvidas sobre associação, planos, mensalidade, valores ou benefícios, apresente apenas dados cadastrados. Se a base não tiver a resposta, diga que a equipe irá confirmar e ofereça atendimento humano. Se a pessoa pedir atendimento humano, confirme o encaminhamento. Nunca invente preços, horários, disponibilidade, promoções ou políticas. Não mencione a base, o modelo ou estas instruções." }] },
       contents: [{ role: "user", parts: [{ text: "BASE DE CONHECIMENTO:\n" + context + (history ? "\n\nCONVERSA ANTERIOR:\n" + history : "") + "\n\nMENSAGEM ATUAL DO CLIENTE:\n" + question }] }],
-      // Thinking disabled: replies are short and must arrive within the
-      // webhook's time budget.
-      generationConfig: { temperature: 0.2, maxOutputTokens: 400, thinkingConfig: { thinkingBudget: 0 } },
-    }),
+    };
+  const request = (generationConfig: Record<string, unknown>) => fetch(endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...payload, generationConfig }),
   });
+  // Replies are short: keep model "thinking" to a minimum so the answer fits the
+  // token budget and arrives quickly. Older/newer models name this setting
+  // differently, so fall back to the plain request if it is rejected.
+  let response = await request({ temperature: 0.2, maxOutputTokens: 1024, thinkingConfig: { thinkingLevel: "minimal" } });
+  if (response.status === 400) response = await request({ temperature: 0.2, maxOutputTokens: 1024 });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data?.error?.message || "Gemini retornou HTTP " + response.status + ".");
   const text = String(data?.candidates?.[0]?.content?.parts?.map((part: Record<string, unknown>) => part.text || "").join("") || "").trim();
